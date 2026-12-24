@@ -7,6 +7,8 @@ The only command, `interactive`, prints a header (a title, plus a small PNG turn
 ASCII art and centered to the terminal width) and a welcome message, then exits. There is
 no menu yet, and the AWS module is an empty file.
 
+![The krampus interactive command, showing the title banner and ASCII art](docs/screenshot.png)
+
 ```
 $ krampus --help
 Utility extendable cli
