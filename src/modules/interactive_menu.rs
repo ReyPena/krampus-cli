@@ -8,26 +8,23 @@ pub fn init_interactive_menu((width, _height): (usize, usize)) {
     println!()
 }
 
-fn generate_item_menu() {
-
-}
-
-
-{
-    "version": #
-    "defaults": {
-        "[commandName]": {
-            "args" : {
-                key: value
-            },
-            "envVars": {
-                key: value
-            }
-        }
-    }
-    "commands": [{
-        "commandName": "", //command name
-        "binaryPath": "", //executable or script file
-        "script": "", //binaries
-    }]
-}
+// Draft of a config file for the menu (not implemented):
+//
+// {
+//     "version": #
+//     "defaults": {
+//         "[commandName]": {
+//             "args" : {
+//                 key: value
+//             },
+//             "envVars": {
+//                 key: value
+//             }
+//         }
+//     }
+//     "commands": [{
+//         "commandName": "", //command name
+//         "binaryPath": "", //executable or script file
+//         "script": "", //binaries
+//     }]
+// }

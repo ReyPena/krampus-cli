@@ -1,11 +1,11 @@
 [package]
 name = "krampus"
 version = "0.1.0"
-edition = "2021"
+edition = "2024"
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 
 [dependencies]
-clap = "4.4.6"
-image = "0.24.7"
-term_size = "1.0.0-beta.2"
+clap = "4.6.10"
+image = { version = "0.25.10", default-features = false, features = ["png"] }
+terminal_size = "0.4.4"

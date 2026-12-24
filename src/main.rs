@@ -1,11 +1,8 @@
 mod modules;
 
-extern crate clap;
-extern crate term_size;
-
 use clap::Command;
-use term_size::dimensions;
 use modules::interactive_menu::init_interactive_menu;
+use terminal_size::{Height, Width, terminal_size};
 
 fn main() {
     let app = Command::new("Krampus")
@@ -13,19 +10,20 @@ fn main() {
         .author("Rey")
         .about("Utility extendable cli");
 
-    let matches = app.subcommand(
-        Command::new("interactive")
-            .visible_alias("i")
-            .about("Run in interactive mode")
-    )
+    let matches = app
+        .subcommand(
+            Command::new("interactive")
+                .visible_alias("i")
+                .about("Run in interactive mode"),
+        )
         // .arg(Arg::new("interactive")
         // .long("interactive")
         // .short('i')
         // .help("Run in interactive mode"))
         .get_matches();
 
-    let term_dimensions: (usize, usize) = match dimensions() {
-        Some((w, h)) => (w, h),
+    let term_dimensions: (usize, usize) = match terminal_size() {
+        Some((Width(w), Height(h))) => (w.into(), h.into()),
         None => (80, 20),
     };
 
