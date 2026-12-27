@@ -1,6 +1,6 @@
 # Krampus modules: prebuilt-binary plugins from a git index
 
-Status: approved, phase 1 built
+Status: approved, phases 1 and 2 built
 Date: 2026-12-27
 
 ## Intent and why
@@ -204,9 +204,13 @@ needs a network to work.
 1. krampus collects answers for the module's questions using its existing menu
    flow — including `ask::password` for password questions and `ask::permission`
    when `needs_permission` is set. Secrets never go on the command line.
-2. krampus execs the module binary and writes a JSON object of
-   `{ "answers": { name: value, … } }` to the module's **stdin**.
-3. The module reads stdin, does its work, writes human-readable output to
+   A password always has to be answered, and is not taken as an argument.
+2. krampus checks the program against its checksum once more, and refuses to run it
+   if it has changed since it was installed.
+3. krampus runs the module binary and writes a JSON object of
+   `{ "answers": { name: value, … } }` to the module's **stdin**. Questions that
+   were left empty are not in it.
+4. The module reads stdin, does its work, writes human-readable output to
    stdout/stderr. **Exit 0** = success; non-zero = failure, and krampus shows the
    output and returns to the list, matching how a built-in returns `Err`.
 

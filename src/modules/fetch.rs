@@ -49,8 +49,7 @@ fn download(binary: &Binary, part: &Path) -> Result<(), String> {
         hash.update(&buffer[..size]);
         file.write_all(&buffer[..size]).map_err(cannot_save)?;
     }
-    let found: String = hash.finalize().iter().map(|b| format!("{b:02x}")).collect();
-    if !found.eq_ignore_ascii_case(&binary.sha256) {
+    if !matches(hash, binary) {
         return Err("The download does not match its checksum, so it was thrown away.".into());
     }
     #[cfg(unix)]
@@ -60,6 +59,16 @@ fn download(binary: &Binary, part: &Path) -> Result<(), String> {
             .map_err(cannot_save)?;
     }
     file.sync_all().map_err(cannot_save)
+}
+
+/// Whether the file is still the program that was downloaded.
+pub fn is_intact(binary: &Binary, path: &Path) -> bool {
+    fs::read(path).is_ok_and(|program| matches(Sha256::new_with_prefix(program), binary))
+}
+
+fn matches(hash: Sha256, binary: &Binary) -> bool {
+    let found: String = hash.finalize().iter().map(|b| format!("{b:02x}")).collect();
+    found.eq_ignore_ascii_case(&binary.sha256)
 }
 
 fn get(url: &str, limit: u64, time: Duration) -> Result<impl Read, String> {

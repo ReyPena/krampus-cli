@@ -10,20 +10,27 @@ The author is not responsible for misuse or damage caused by this tool.";
 const LARGE: &str = include_str!("large.txt");
 const SMALL: &str = include_str!("small.txt");
 /// Lines the title, the warning and the list need under the goat.
-const ROOM: usize = 10;
+const ROOM: usize = 11;
+/// The part of that room that is not rows of the list.
+const AROUND_ROWS: usize = 6;
 
 /// Shows the biggest goat that fits. The warning is always shown.
 ///
+/// Gives the number of rows the list can have without pushing the goat off the screen.
+///
 /// `anstream` drops the colors for files, for `NO_COLOR` and for consoles without them.
-pub fn show() {
+pub fn show() -> usize {
     let (width, height) =
         terminal_size().map_or((80, 24), |(Width(w), Height(h))| (w.into(), h.into()));
 
-    if let Some(goat) = pick(width, height) {
+    let goat = pick(width, height);
+    if let Some(goat) = goat {
         println!("{}", paint(&center(goat, width)));
     }
     println!("\x1b[1m{}\x1b[0m", center("K R A M P U S", width));
     println!("\x1b[33m{}\x1b[0m\n", center(WARNING, width));
+    let taken = goat.map_or(0, |goat| goat.lines().count()) + AROUND_ROWS;
+    height.saturating_sub(taken).clamp(5, 15)
 }
 
 fn pick(width: usize, height: usize) -> Option<&'static str> {

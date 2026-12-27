@@ -43,7 +43,7 @@ pub struct Question {
     pub ask: String,
     #[serde(default)]
     pub required: bool,
-    /// Typed without being shown.
+    /// Typed without being shown, and never optional.
     #[serde(default)]
     pub password: bool,
 }
@@ -130,7 +130,10 @@ impl Module {
             let repeated = self.questions[..i]
                 .iter()
                 .any(|other| other.name == question.name);
-            if !is_name(&question.name) || !is_text(&question.ask) || repeated {
+            // Its name is also used on the command line, which has a help of its own.
+            let named = is_name(&question.name) && question.name != "help";
+            let password_is_optional = question.password && !question.required;
+            if !named || !is_text(&question.ask) || repeated || password_is_optional {
                 return Err(format!("{name} has a question that cannot be asked."));
             }
         }
@@ -306,6 +309,7 @@ mod tests {
         assert!(with("/category", json!("")).is_err());
         assert!(with("/version", json!("new")).is_err());
         assert!(with("/questions/0/ask", json!("a\nb")).is_err());
+        assert!(with("/questions/0/name", json!("help")).is_err());
         assert!(with("/binaries/linux-x86_64/sha256", json!("abc")).is_err());
         assert!(
             with(
@@ -325,5 +329,9 @@ mod tests {
         assert!(questions(question("a", true), question("b", false)).is_ok());
         assert!(questions(question("a", false), question("b", true)).is_err());
         assert!(questions(question("a", true), question("a", true)).is_err());
+        let password =
+            |required| json!([{ "name": "a", "ask": "?", "required": required, "password": true }]);
+        assert!(with("/questions", password(true)).is_ok());
+        assert!(with("/questions", password(false)).is_err());
     }
 }

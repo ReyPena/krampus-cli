@@ -5,16 +5,21 @@
 
 mod fetch;
 mod manifest;
+mod start;
 
+use std::fmt;
 use std::fs;
 use std::io::ErrorKind;
 use std::path::PathBuf;
 
 use clap::{Arg, ArgAction, ArgMatches, Command};
+use semver::Version;
 use serde::{Deserialize, Serialize};
 
 use crate::{ask, goat, tools};
+pub use manifest::Question;
 use manifest::{Module, Source, this_system};
+pub use start::start;
 
 /// The command that manages modules, so no module can have this name.
 pub const COMMAND: &str = "modules";
@@ -30,10 +35,35 @@ struct State {
 }
 
 #[derive(Debug, Serialize, Deserialize)]
-struct Installed {
+pub struct Installed {
     /// The name of the source it came from.
     source: String,
+    pub module: Module,
+}
+
+/// A module that can be installed or updated.
+pub struct Offer {
+    pub name: String,
+    pub source: String,
     module: Module,
+    /// The version that is installed now.
+    old: Option<Version>,
+    /// Said only when there is more than one source.
+    show_source: bool,
+}
+
+impl fmt::Display for Offer {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        let Module { version, about, .. } = &self.module;
+        write!(f, "{:<12} {version:<8} {about}", self.name)?;
+        if let Some(old) = &self.old {
+            write!(f, ", you have {old}")?;
+        }
+        if self.show_source {
+            write!(f, " ({})", self.source)?;
+        }
+        Ok(())
+    }
 }
 
 pub fn command() -> Command {
@@ -75,19 +105,82 @@ pub fn command() -> Command {
 }
 
 pub fn run(given: &ArgMatches) -> Result<(), String> {
-    let store = Store::open()?;
     let (command, given) = given.subcommand().expect("clap requires a command");
     let text = |name| given.get_one::<String>(name).map(String::as_str);
     match command {
-        "add" => add(&store, text("address").unwrap(), given.get_flag("yes")),
-        "list" => list(&store),
-        "install" => install(&store, text("name").unwrap(), text("from")),
-        "remove" => remove(&store, text("name").unwrap()),
+        "add" => {
+            add(text("address").unwrap(), given.get_flag("yes"))?;
+            println!("\nInstall one with: krampus modules install <name>");
+            Ok(())
+        }
+        "list" => list(),
+        "install" => install(text("name").unwrap(), text("from")),
+        "remove" => remove(text("name").unwrap()),
         _ => unreachable!("clap only accepts known commands"),
     }
 }
 
-fn add(store: &Store, address: &str, trusted: bool) -> Result<(), String> {
+/// The installed modules, without asking any source.
+pub fn installed() -> Result<Vec<Installed>, String> {
+    Ok(Store::open()?.load()?.installed)
+}
+
+/// The names of the sources and of the installed modules.
+pub fn names() -> Result<(Vec<String>, Vec<String>), String> {
+    let state = Store::open()?.load()?;
+    let sources = state.sources.into_iter().map(|source| source.name);
+    let installed = state.installed.into_iter().map(|m| m.module.name);
+    Ok((sources.collect(), installed.collect()))
+}
+
+/// What can be installed or updated here, and the sources that could not be read.
+pub fn offers() -> Result<(Vec<Offer>, Vec<String>), String> {
+    let state = Store::open()?.load()?;
+    let (found, problems) = search(&state, None);
+    let new = found.into_iter().filter(|(source, module)| {
+        let installed = state.installed(&module.name);
+        module.binary().is_some()
+            && !is_reserved(&module.name)
+            && installed.is_none_or(|installed| {
+                installed.source == *source && installed.module.version < module.version
+            })
+    });
+    let offers = new.map(|(source, module)| Offer {
+        old: state
+            .installed(&module.name)
+            .map(|m| m.module.version.clone()),
+        name: module.name.clone(),
+        source,
+        module,
+        show_source: state.sources.len() > 1,
+    });
+    Ok((offers.collect(), problems))
+}
+
+/// Asks every source, or only `from`, for its modules.
+fn search(state: &State, from: Option<&str>) -> (Vec<(String, Module)>, Vec<String>) {
+    let mut found = Vec::new();
+    let mut problems = Vec::new();
+    for source in &state.sources {
+        if from.is_some_and(|from| !source.name.eq_ignore_ascii_case(from)) {
+            continue;
+        }
+        match fetch::list(&source.url).and_then(|text| source.read(&text)) {
+            Ok(modules) => {
+                found.extend(modules.into_iter().map(|m| (source.name.clone(), m)));
+            }
+            Err(problem) => problems.push(problem),
+        }
+    }
+    (found, problems)
+}
+
+fn is_reserved(name: &str) -> bool {
+    RESERVED.contains(&name) || tools::ALL.iter().any(|tool| tool.name == name)
+}
+
+pub fn add(address: &str, trusted: bool) -> Result<(), String> {
+    let store = Store::open()?;
     let mut state = store.load()?;
     let source = Source::new(address)?;
     if state.source(&source.name).is_some() {
@@ -103,12 +196,12 @@ fn add(store: &Store, address: &str, trusted: bool) -> Result<(), String> {
     }
     println!("Added {}", source.name);
     show(&modules, &state, &source.name);
-    println!("\nInstall one with: krampus modules install <name>");
     state.sources.push(source);
     store.save(&state)
 }
 
-fn list(store: &Store) -> Result<(), String> {
+fn list() -> Result<(), String> {
+    let store = Store::open()?;
     let state = store.load()?;
     if state.sources.is_empty() {
         println!("{NO_SOURCES}");
@@ -161,7 +254,8 @@ fn row(module: &Module, state: &State, source: &str) -> String {
     )
 }
 
-fn install(store: &Store, name: &str, from: Option<&str>) -> Result<(), String> {
+pub fn install(name: &str, from: Option<&str>) -> Result<(), String> {
+    let store = Store::open()?;
     let mut state = store.load()?;
     if state.sources.is_empty() {
         return Err(NO_SOURCES.into());
@@ -171,20 +265,8 @@ fn install(store: &Store, name: &str, from: Option<&str>) -> Result<(), String> 
     {
         return Err(format!("There is no source called {from}."));
     }
-    let mut found = Vec::new();
-    let mut problems = Vec::new();
-    for source in &state.sources {
-        if from.is_some_and(|from| !source.name.eq_ignore_ascii_case(from)) {
-            continue;
-        }
-        match fetch::list(&source.url).and_then(|text| source.read(&text)) {
-            Ok(modules) => {
-                let module = modules.into_iter().find(|module| module.name == name);
-                found.extend(module.map(|module| (source.name.clone(), module)));
-            }
-            Err(problem) => problems.push(problem),
-        }
-    }
+    let (mut found, problems) = search(&state, from);
+    found.retain(|(_, module)| module.name == name);
     for problem in &problems {
         eprintln!("{problem}");
     }
@@ -199,7 +281,7 @@ fn install(store: &Store, name: &str, from: Option<&str>) -> Result<(), String> 
         return Err(format!("There is no module called {name}."));
     };
 
-    if RESERVED.contains(&name) || tools::ALL.iter().any(|tool| tool.name == name) {
+    if is_reserved(name) {
         return Err(format!("krampus already has its own {name}."));
     }
     if let Some(old) = state.installed(name) {
@@ -209,7 +291,7 @@ fn install(store: &Store, name: &str, from: Option<&str>) -> Result<(), String> 
                 old.source
             ));
         }
-        if old.module.version >= module.version && store.program(name).exists() {
+        if old.module.version >= module.version && store.is_intact(old) {
             println!("{name} {} is already installed.", old.module.version);
             return Ok(());
         }
@@ -226,7 +308,8 @@ fn install(store: &Store, name: &str, from: Option<&str>) -> Result<(), String> 
     store.save(&state)
 }
 
-fn remove(store: &Store, name: &str) -> Result<(), String> {
+pub fn remove(name: &str) -> Result<(), String> {
+    let store = Store::open()?;
     let mut state = store.load()?;
     if state.installed(name).is_some() {
         match fs::remove_file(store.program(name)) {
@@ -292,6 +375,13 @@ impl Store {
         self.programs().join(file)
     }
 
+    /// Whether the program is still the one that was installed.
+    fn is_intact(&self, installed: &Installed) -> bool {
+        let program = self.program(&installed.module.name);
+        let binary = installed.module.binary();
+        binary.is_some_and(|binary| fetch::is_intact(binary, &program))
+    }
+
     fn load(&self) -> Result<State, String> {
         let file = self.file();
         let text = match fs::read_to_string(&file) {
@@ -318,5 +408,32 @@ impl Store {
 
     fn cannot_write(&self, error: std::io::Error) -> String {
         format!("Cannot write to {}: {error}", self.0.display())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_offer_says_only_what_helps_to_choose() {
+        let module = serde_json::json!({
+            "name": "scan", "category": "wifi", "about": "List networks", "version": "0.2.0",
+            "binaries": {}
+        });
+        let mut offer = Offer {
+            name: "scan".into(),
+            source: "goat/tools".into(),
+            module: serde_json::from_value(module).unwrap(),
+            old: None,
+            show_source: false,
+        };
+        assert_eq!(offer.to_string(), "scan         0.2.0    List networks");
+        offer.old = Some(Version::new(0, 1, 0));
+        offer.show_source = true;
+        assert_eq!(
+            offer.to_string(),
+            "scan         0.2.0    List networks, you have 0.1.0 (goat/tools)"
+        );
     }
 }

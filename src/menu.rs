@@ -4,28 +4,54 @@ use std::fmt;
 
 use inquire::{InquireError, Select, Text, required};
 
-use crate::goat;
-use crate::tool::{Answers, Question, Tool};
-use crate::tools;
+use crate::entries::{self, Entry};
+use crate::modules::Question;
+use crate::tool::Answers;
+use crate::{goat, manage};
 
-struct Row(&'static Tool);
+enum Row<'a> {
+    Tool {
+        entry: &'a Entry,
+        /// Space for the longest name.
+        width: usize,
+    },
+    Manage {
+        installed: usize,
+    },
+}
 
-impl fmt::Display for Row {
+impl fmt::Display for Row<'_> {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
-        let Tool {
-            category,
-            name,
-            about,
-            ..
-        } = self.0;
-        write!(f, "{category:<12} {name:<8} {about}")
+        match self {
+            Self::Tool { entry, width } => {
+                let Entry {
+                    category,
+                    name,
+                    about,
+                    ..
+                } = entry;
+                write!(f, "{category:<12} {name:<width$} {about}")
+            }
+            Self::Manage { installed: 0 } => {
+                write!(
+                    f,
+                    "Manage modules        Add more tools, nothing installed yet"
+                )
+            }
+            Self::Manage { installed } => {
+                write!(
+                    f,
+                    "Manage modules        Add or remove tools, {installed} installed"
+                )
+            }
+        }
     }
 }
 
 /// Runs until the user leaves the list with esc, or presses ctrl-c anywhere.
 pub fn run() -> Result<(), String> {
-    goat::show();
-    match browse() {
+    let rows = goat::show();
+    match browse(rows) {
         Ok(()) | Err(InquireError::OperationInterrupted) => Ok(()),
         Err(InquireError::NotTTY) => {
             Err("The menu needs a terminal. See krampus --help to run a tool directly.".into())
@@ -34,25 +60,63 @@ pub fn run() -> Result<(), String> {
     }
 }
 
-fn browse() -> Result<(), InquireError> {
+fn browse(mut page: usize) -> Result<(), InquireError> {
     loop {
-        let rows = tools::ALL.iter().map(Row).collect();
-        let picked = Select::new("Pick a tool", rows)
+        let (entries, problem) = entries::all();
+        if let Some(problem) = problem {
+            println!("{problem}\n");
+        }
+        let picked = Select::new("Pick a tool", rows(&entries))
+            .with_page_size(page)
             .with_scorer(&|typed, _, row, _| matches(typed, row).then_some(0))
-            .with_formatter(&|row| row.value.0.name.to_string())
+            .with_formatter(&|row| match row.value {
+                Row::Tool { entry, .. } => entry.name.clone(),
+                Row::Manage { .. } => "Manage modules".into(),
+            })
             .with_help_message("type to filter, up/down move, enter choose, esc quit")
             .prompt_skippable()?;
-        let Some(Row(tool)) = picked else {
-            return Ok(());
+        // The goat has moved up by the next time, so there is more room.
+        page = page.max(10);
+        let entry = match picked {
+            None => return Ok(()),
+            Some(Row::Manage { .. }) => {
+                manage::run()?;
+                continue;
+            }
+            Some(Row::Tool { entry, .. }) => entry,
         };
-        if let Some(answers) = ask(tool, prompt)? {
+        if let Some(answers) = ask(entry, prompt)? {
             println!();
-            if let Err(problem) = (tool.run)(&answers) {
+            if let Err(problem) = entry.run(&answers) {
                 println!("{problem}");
             }
             println!();
         }
     }
+}
+
+fn rows(entries: &[Entry]) -> Vec<Row<'_>> {
+    let longest = entries.iter().map(|entry| entry.name.len()).max();
+    let width = longest.unwrap_or(0).max(8);
+    let installed = entries.iter().filter(|entry| entry.is_module()).count();
+    entries
+        .iter()
+        .map(|entry| Row::Tool { entry, width })
+        .chain([Row::Manage { installed }])
+        .collect()
+}
+
+/// A list to choose from, where esc gives `None`.
+pub fn pick<T: fmt::Display>(
+    question: &str,
+    options: Vec<T>,
+    esc: &str,
+) -> Result<Option<T>, InquireError> {
+    let help = format!("type to filter, up/down move, enter choose, esc {esc}");
+    Select::new(question, options)
+        .with_scorer(&|typed, _, row, _| matches(typed, row).then_some(0))
+        .with_help_message(&help)
+        .prompt_skippable()
 }
 
 /// Every typed word has to be somewhere in the row.
@@ -66,15 +130,16 @@ fn matches(typed: &str, row: &str) -> bool {
 
 /// Esc goes back one question, and from the first one to the list (`None`).
 fn ask(
-    tool: &Tool,
+    entry: &Entry,
     mut prompt: impl FnMut(&Question) -> Result<Option<String>, InquireError>,
 ) -> Result<Option<Answers>, InquireError> {
     let mut answers = Answers::default();
+    let questions: Vec<&Question> = entry.open_questions().collect();
     let mut at = 0;
-    while let Some(question) = tool.questions.get(at) {
+    while let Some(question) = questions.get(at) {
         match prompt(question)? {
             Some(answer) => {
-                answers.set(question.name, &answer);
+                answers.set(&question.name, &answer);
                 at += 1;
             }
             None if at == 0 => return Ok(None),
@@ -85,7 +150,7 @@ fn ask(
 }
 
 fn prompt(question: &Question) -> Result<Option<String>, InquireError> {
-    let mut prompt = Text::new(question.ask).with_help_message("enter continue, esc back");
+    let mut prompt = Text::new(&question.ask).with_help_message("enter continue, esc back");
     if question.required {
         prompt = prompt.with_validator(required!("Type an answer, or press esc to go back."));
     }
@@ -95,6 +160,7 @@ fn prompt(question: &Question) -> Result<Option<String>, InquireError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::tool::{Question, Tool};
 
     #[test]
     fn filters_by_category_name_or_description() {
@@ -117,11 +183,11 @@ mod tests {
     };
 
     /// Answers the questions with `typed`, where `None` is esc. Also gives the order asked.
-    fn answer(typed: &[Option<&str>]) -> (Option<Answers>, Vec<&'static str>) {
+    fn answer(typed: &[Option<&str>]) -> (Option<Answers>, Vec<String>) {
         let mut asked = Vec::new();
         let mut typed = typed.iter();
-        let answers = ask(&TOOL, |question| {
-            asked.push(question.name);
+        let answers = ask(&Entry::from(&TOOL), |question| {
+            asked.push(question.name.clone());
             Ok(typed.next().unwrap().map(String::from))
         });
         (answers.unwrap(), asked)
@@ -152,13 +218,25 @@ mod tests {
 
     #[test]
     fn ctrl_c_stops_the_questions() {
-        let stopped = ask(&TOOL, |_| Err(InquireError::OperationInterrupted));
+        let stopped = ask(&Entry::from(&TOOL), |_| {
+            Err(InquireError::OperationInterrupted)
+        });
         assert!(matches!(stopped, Err(InquireError::OperationInterrupted)));
     }
 
     #[test]
-    fn a_row_shows_the_category_name_and_description() {
-        let row = Row(&TOOL).to_string();
-        assert_eq!(row, "test         test     Two questions");
+    fn rows_line_up_and_end_with_manage() {
+        let mut long = Entry::from(&TOOL);
+        long.name = "a-long-name".into();
+        let entries = [Entry::from(&TOOL), long];
+        let rows: Vec<String> = rows(&entries).iter().map(Row::to_string).collect();
+        assert_eq!(
+            rows,
+            [
+                "test         test        Two questions",
+                "test         a-long-name Two questions",
+                "Manage modules        Add more tools, nothing installed yet",
+            ]
+        );
     }
 }

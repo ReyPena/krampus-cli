@@ -38,11 +38,11 @@ impl Question {
 }
 
 #[derive(Default)]
-pub struct Answers(HashMap<&'static str, String>);
+pub struct Answers(HashMap<String, String>);
 
 impl Answers {
-    pub fn set(&mut self, name: &'static str, value: &str) {
-        self.0.insert(name, value.trim().to_string());
+    pub fn set(&mut self, name: &str, value: &str) {
+        self.0.insert(name.to_string(), value.trim().to_string());
     }
 
     /// The answer, or `None` when the question was left empty.

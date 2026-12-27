@@ -15,6 +15,17 @@ pub fn password(new: bool) -> Result<String, String> {
     answer(prompt.prompt())
 }
 
+/// Asks for a password a module needs, without showing it.
+pub fn secret(question: &str) -> Result<String, String> {
+    answer(
+        Password::new(question)
+            .with_display_mode(PasswordDisplayMode::Masked)
+            .with_validator(required!("Type an answer, or press esc to cancel."))
+            .without_confirmation()
+            .prompt(),
+    )
+}
+
 /// Makes sure the user may test something that is not on their own network.
 pub fn permission(target: &str) -> Result<(), String> {
     let question =

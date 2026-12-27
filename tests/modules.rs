@@ -59,8 +59,12 @@ impl Test {
     }
 
     fn module(&self, name: &str, version: &str) -> Value {
+        self.module_with(PROGRAM, name, version)
+    }
+
+    fn module_with(&self, program: &[u8], name: &str, version: &str) -> Value {
         let system = format!("{}-{}", std::env::consts::OS, std::env::consts::ARCH);
-        let sha256: String = Sha256::digest(PROGRAM)
+        let sha256: String = Sha256::digest(program)
             .iter()
             .map(|b| format!("{b:02x}"))
             .collect();
@@ -78,10 +82,23 @@ impl Test {
         assert!(added.0, "{}", added.1);
     }
 
-    /// Whether it worked, and everything it printed.
+    /// Installs a module that is this shell script.
+    #[cfg(unix)]
+    fn install(&self, script: &str, change: impl Fn(&mut Value)) {
+        let mut module = self.module_with(script.as_bytes(), "scan", "0.1.0");
+        change(&mut module);
+        self.add("/krampus.json", json!([module]));
+        self.serve("/program", script);
+        self.works(&["install", "scan"], "Installed");
+    }
+
+    /// Runs `krampus modules`. Gives whether it worked, and everything it printed.
     fn run(&self, arguments: &[&str]) -> (bool, String) {
+        self.krampus(&[&["modules"], arguments].concat())
+    }
+
+    fn krampus(&self, arguments: &[&str]) -> (bool, String) {
         let output = Command::new(env!("CARGO_BIN_EXE_krampus"))
-            .arg("modules")
             .args(arguments)
             .env("KRAMPUS_HOME", &self.home)
             .env("NO_PROXY", "127.0.0.1")
@@ -266,4 +283,110 @@ fn a_damaged_file_is_reported_and_kept() {
     std::fs::write(&file, "{").unwrap();
     test.fails(&["list"], "is damaged");
     assert_eq!(std::fs::read_to_string(&file).unwrap(), "{");
+}
+
+/// Modules are shell scripts here, so these do not run on Windows.
+#[cfg(unix)]
+mod running {
+    use super::*;
+
+    const SHOW: &str = "#!/bin/sh\ncat\n";
+
+    fn questions(module: &mut Value) {
+        module["questions"] = json!([
+            { "name": "file", "ask": "Which file?", "required": true },
+            { "name": "word", "ask": "Which word?" }
+        ]);
+    }
+
+    #[test]
+    fn a_module_gets_its_answers_and_shows_its_output() {
+        let test = Test::new("answers");
+        test.install(SHOW, questions);
+        let (ok, text) = test.krampus(&["scan", "a \"b\".txt", "$(x)"]);
+        assert!(ok);
+        let sent: Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(
+            sent,
+            json!({ "answers": { "file": "a \"b\".txt", "word": "$(x)" } })
+        );
+
+        let (_, text) = test.krampus(&["scan", "a.txt"]);
+        let sent: Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(sent, json!({ "answers": { "file": "a.txt" } }));
+        assert!(!test.krampus(&["scan"]).0, "a required answer is missing");
+    }
+
+    #[test]
+    fn help_lists_an_installed_module() {
+        let test = Test::new("help");
+        assert!(!test.krampus(&["--help"]).1.contains("Does a test"));
+        assert!(!test.krampus(&["scan", "a"]).0);
+        test.install(SHOW, questions);
+        assert!(test.krampus(&["--help"]).1.contains("Does a test"));
+        let help = test.krampus(&["scan", "--help"]).1;
+        assert!(help.contains("Which file?") && help.contains("for legal use only"));
+        test.works(&["remove", "scan"], "Removed");
+        assert!(!test.krampus(&["scan", "a"]).0);
+    }
+
+    #[test]
+    fn a_module_that_fails_makes_krampus_fail() {
+        let test = Test::new("fails");
+        test.install("#!/bin/sh\necho what went wrong\nexit 3\n", |_| ());
+        let (ok, text) = test.krampus(&["scan"]);
+        assert!(!ok && text.contains("what went wrong"));
+        assert!(text.contains("scan stopped with error 3."), "{text}");
+    }
+
+    #[test]
+    fn a_module_may_ignore_its_answers() {
+        let test = Test::new("ignores");
+        test.install("#!/bin/sh\nexec <&-\necho done\n", |_| ());
+        assert_eq!(test.krampus(&["scan"]), (true, "done\n".into()));
+    }
+
+    #[test]
+    fn a_changed_program_is_not_run_until_it_is_installed_again() {
+        let test = Test::new("changed");
+        test.install("#!/bin/sh\necho good\n", |_| ());
+        std::fs::write(test.program("scan"), "#!/bin/sh\necho bad\n").unwrap();
+        let (ok, text) = test.krampus(&["scan"]);
+        assert!(!ok && text.contains("was changed") && !text.contains("bad"));
+        std::fs::remove_file(test.program("scan")).unwrap();
+        assert!(!test.krampus(&["scan"]).0);
+        test.works(&["install", "scan"], "Installed");
+        assert_eq!(test.krampus(&["scan"]), (true, "good\n".into()));
+    }
+
+    #[test]
+    fn permission_and_passwords_need_a_person() {
+        let test = Test::new("permission");
+        test.install(SHOW, |module| module["needs_permission"] = json!(true));
+        let (ok, text) = test.krampus(&["scan"]);
+        assert!(!ok && !text.contains("answers"), "{text}");
+
+        let test = Test::new("password");
+        test.install(SHOW, |module| {
+            module["questions"] =
+                json!([{ "name": "key", "ask": "Key?", "required": true, "password": true }]);
+        });
+        let (ok, text) = test.krampus(&["scan"]);
+        assert!(!ok && !text.contains("answers"), "{text}");
+        let (ok, text) = test.krampus(&["scan", "secret"]);
+        assert!(!ok && text.contains("unexpected argument"), "{text}");
+    }
+}
+
+#[test]
+fn a_damaged_file_does_not_stop_the_built_in_tools() {
+    let test = Test::new("damaged-tools");
+    std::fs::create_dir_all(&test.home).unwrap();
+    std::fs::write(test.home.join("modules.json"), "{").unwrap();
+    assert!(
+        test.krampus(&["hash", "5d41402abc4b2a76b9719d911017c592"])
+            .0
+    );
+    let (ok, text) = test.krampus(&["scan"]);
+    assert!(!ok && text.contains("is damaged"), "{text}");
 }

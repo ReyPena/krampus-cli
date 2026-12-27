@@ -1,5 +1,7 @@
 mod ask;
+mod entries;
 mod goat;
+mod manage;
 mod menu;
 mod modules;
 mod tool;
@@ -9,25 +11,33 @@ use std::process::ExitCode;
 
 use clap::{Arg, Command};
 
+use entries::Entry;
 use tool::Answers;
 
 fn main() -> ExitCode {
-    let matches = command().get_matches();
+    let (entries, problem) = entries::all();
+    let matches = command(&entries).try_get_matches().unwrap_or_else(|error| {
+        // It may be why a module is not known.
+        if let Some(problem) = &problem {
+            eprintln!("{problem}\n");
+        }
+        error.exit()
+    });
     let result = match matches.subcommand() {
         None => menu::run(),
         Some((modules::COMMAND, given)) => modules::run(given),
         Some((name, given)) => {
-            let tool = tools::ALL
+            let entry = entries
                 .iter()
-                .find(|tool| tool.name == name)
+                .find(|entry| entry.name == name)
                 .expect("clap only accepts known tools");
             let mut answers = Answers::default();
-            for question in tool.questions {
-                if let Some(value) = given.get_one::<String>(question.name) {
-                    answers.set(question.name, value);
+            for question in entry.open_questions() {
+                if let Some(value) = given.get_one::<String>(&question.name) {
+                    answers.set(&question.name, value);
                 }
             }
-            (tool.run)(&answers)
+            entry.run(&answers)
         }
     };
     match result {
@@ -39,8 +49,8 @@ fn main() -> ExitCode {
     }
 }
 
-/// The command line, built from the list of tools.
-fn command() -> Command {
+/// The command line, built from the tools and modules.
+fn command(entries: &[Entry]) -> Command {
     Command::new("krampus")
         .version(env!("CARGO_PKG_VERSION"))
         .about("A small terminal toolbox for security testing. Run it alone to open the menu.")
@@ -48,13 +58,13 @@ fn command() -> Command {
         .disable_help_subcommand(true)
         .subcommand_value_name("TOOL")
         .subcommand_help_heading("Tools")
-        .subcommands(tools::ALL.iter().map(|tool| {
-            Command::new(tool.name)
-                .about(tool.about)
+        .subcommands(entries.iter().map(|entry| {
+            Command::new(&entry.name)
+                .about(&entry.about)
                 .after_help(goat::WARNING)
-                .args(tool.questions.iter().map(|question| {
-                    Arg::new(question.name)
-                        .help(question.ask)
+                .args(entry.open_questions().map(|question| {
+                    Arg::new(&question.name)
+                        .help(&question.ask)
                         .required(question.required)
                 }))
         }))
@@ -65,14 +75,19 @@ fn command() -> Command {
 mod tests {
     use super::*;
 
+    fn built_in() -> Vec<Entry> {
+        tools::ALL.iter().map(Entry::from).collect()
+    }
+
     #[test]
     fn command_line_is_valid() {
-        command().debug_assert();
+        command(&built_in()).debug_assert();
     }
 
     #[test]
     fn takes_the_answers_in_order() {
-        let matches = command().get_matches_from(["krampus", "hash", "abcd", "words.txt"]);
+        let matches =
+            command(&built_in()).get_matches_from(["krampus", "hash", "abcd", "words.txt"]);
         let (name, given) = matches.subcommand().unwrap();
         assert_eq!(name, "hash");
         assert_eq!(given.get_one::<String>("hash").unwrap(), "abcd");

@@ -12,6 +12,11 @@ struct Output {
 fn krampus(arguments: &[&str]) -> Output {
     let output = Command::new(env!("CARGO_BIN_EXE_krampus"))
         .args(arguments)
+        // Without the modules of whoever runs the tests.
+        .env(
+            "KRAMPUS_HOME",
+            concat!(env!("CARGO_TARGET_TMPDIR"), "/no-modules"),
+        )
         .stdin(Stdio::null())
         .output()
         .unwrap();
