@@ -18,6 +18,7 @@ macro_rules! module {
 }
 
 pub fn main(tool: &Tool) -> ExitCode {
+    stop_when_nobody_reads_on();
     // The list of official modules is made from what the programs say about themselves.
     if std::env::args().nth(1).as_deref() == Some("--describe") {
         println!("{:#}", describe(tool));
@@ -30,6 +31,25 @@ pub fn main(tool: &Tool) -> ExitCode {
             ExitCode::FAILURE
         }
     }
+}
+
+/// Makes `krampus ... | head -1` end quietly. `println!` panics when nobody reads its text any more.
+pub fn stop_when_nobody_reads_on() {
+    let usual = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |panic| {
+        let text = panic
+            .payload()
+            .downcast_ref::<String>()
+            .map_or("", String::as_str);
+        // The numbers for this on Unix and on Windows. The words can be in any language.
+        let is_cut_off = ["(os error 32)", "(os error 232)"]
+            .iter()
+            .any(|number| text.ends_with(number));
+        if text.starts_with("failed printing to stdout") && is_cut_off {
+            std::process::exit(0);
+        }
+        usual(panic);
+    }));
 }
 
 /// The module as it is in `krampus.json`, without its programs.

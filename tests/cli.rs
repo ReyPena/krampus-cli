@@ -129,3 +129,18 @@ fn lock_needs_a_terminal_for_the_password() {
     assert!(!result.ok && !result.err.is_empty());
     assert!(!std::path::Path::new(&format!("{file}.age")).exists());
 }
+
+#[test]
+fn stops_quietly_when_nobody_reads_on() {
+    // As in `krampus hash ... | head -1`.
+    let (reader, writer) = std::io::pipe().unwrap();
+    drop(reader);
+    let output = Command::new(env!("CARGO_BIN_EXE_krampus"))
+        .args(["hash", HELLO])
+        .stdin(Stdio::null())
+        .stdout(writer)
+        .output()
+        .unwrap();
+    assert_eq!(String::from_utf8(output.stderr).unwrap(), "");
+    assert!(output.status.success());
+}

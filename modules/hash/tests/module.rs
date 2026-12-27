@@ -140,3 +140,17 @@ fn describes_itself() {
     // The module reads JSON itself: it only gets as far as missing answers when the text is valid.
     assert_eq!(send(&text).2, "There are no answers.\n");
 }
+
+#[test]
+fn stops_quietly_when_nobody_reads_on() {
+    let (reader, writer) = std::io::pipe().unwrap();
+    drop(reader);
+    let output = std::process::Command::new(env!("CARGO_BIN_EXE_krampus-hash"))
+        .arg("--describe")
+        .stdin(std::process::Stdio::null())
+        .stdout(writer)
+        .output()
+        .unwrap();
+    assert_eq!(String::from_utf8(output.stderr).unwrap(), "");
+    assert!(output.status.success());
+}

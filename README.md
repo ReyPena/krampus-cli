@@ -104,8 +104,8 @@ turns it off too.
 
 ## Plugins
 
-The ones that are built in are always there. Get the official modules from the menu, under Manage modules,
-or with:
+Every tool that is ready is an official module. Four also come built into krampus, so they work right away and
+without internet. Get the others from the menu, under Manage modules, or with:
 
 ```sh
 krampus modules add official
@@ -114,10 +114,10 @@ krampus modules install headers
 
 | Category | Plugin | What it does | Status |
 |---|---|---|---|
-| encryption | `hash` | Identify a hash and test it against a word list | Built in |
-| encryption | `lock` | Encrypt or decrypt a file with a password | Built in |
-| network | `ports` | Find open ports on a machine | Built in |
-| network | `hosts` | Find devices on your network | Built in |
+| encryption | `hash` | Identify a hash and test it against a word list | Official module, also built in |
+| encryption | `lock` | Encrypt or decrypt a file with a password | Official module, also built in |
+| network | `ports` | Find open ports on a machine | Official module, also built in |
+| network | `hosts` | Find devices on your network | Official module, also built in |
 | network | `dns` | Look up the DNS records of a domain | Official module |
 | network | `whois` | Show who registered a domain or address | Planned |
 | network | `trace` | Show the route to a machine | Planned |

@@ -16,6 +16,7 @@ use entries::Entry;
 use krampus_kit::tool::Answers;
 
 fn main() -> ExitCode {
+    krampus_kit::program::stop_when_nobody_reads_on();
     let (entries, problem) = entries::all();
     let matches = command(&entries).try_get_matches().unwrap_or_else(|error| {
         // It may be why a module is not known.

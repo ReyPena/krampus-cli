@@ -22,6 +22,19 @@ mod tests {
         }
     }
 
+    /// Everything in `modules` is published as an official module.
+    #[test]
+    fn every_tool_is_also_an_official_module() {
+        for tool in ALL {
+            let program = format!(
+                "{}/modules/{}/src/main.rs",
+                env!("CARGO_MANIFEST_DIR"),
+                tool.name
+            );
+            assert!(std::path::Path::new(&program).exists(), "{program}");
+        }
+    }
+
     #[test]
     fn required_questions_come_first() {
         for tool in ALL {

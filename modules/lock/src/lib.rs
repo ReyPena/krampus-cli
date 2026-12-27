@@ -3,6 +3,7 @@
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Seek, Write};
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, MutexGuard, Once, PoisonError};
 
 use age::secrecy::SecretString;
 use age::{DecryptError, Decryptor, Encryptor, scrypt};
@@ -90,6 +91,28 @@ fn already_exists(path: &Path) -> String {
     )
 }
 
+/// The file that is being written.
+static HALF_DONE: Mutex<Option<PathBuf>> = Mutex::new(None);
+
+fn half_done() -> MutexGuard<'static, Option<PathBuf>> {
+    HALF_DONE.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Removes a half done file when the program is stopped, with ctrl-c or by closing the terminal.
+fn clean_up_when_stopped() {
+    static ONCE: Once = Once::new();
+    ONCE.call_once(|| {
+        // Without this, locking still works.
+        let _ = ctrlc::set_handler(|| {
+            let mut path = half_done();
+            if let Some(path) = path.take() {
+                let _ = fs::remove_file(path);
+            }
+            std::process::exit(130);
+        });
+    });
+}
+
 /// Writes a new file, on Mac and Linux one only its owner can read. Never overwrites, and leaves nothing half done.
 fn write_new(
     path: &Path,
@@ -100,15 +123,22 @@ fn write_new(
     #[cfg(unix)]
     std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
 
+    clean_up_when_stopped();
+    // Held until the file is there, so that a file of somebody else is never removed.
+    let mut current = half_done();
     let mut file = options.open(path).map_err(|error| match error.kind() {
         io::ErrorKind::AlreadyExists => already_exists(path),
         _ => format!("Cannot write {}: {error}", path.display()),
     })?;
+    *current = Some(path.to_path_buf());
+    drop(current);
     let result = write(&mut file).and_then(|()| file.sync_all().map_err(|e| e.to_string()));
     drop(file);
+    let mut current = half_done();
     if result.is_err() {
         let _ = fs::remove_file(path);
     }
+    *current = None;
     result
 }
 
@@ -271,5 +301,55 @@ mod tests {
                 .unwrap_err()
                 .contains("Cannot read")
         );
+    }
+
+    /// Runs itself again as a program that never stops writing, and stops that with ctrl-c.
+    #[cfg(unix)]
+    #[test]
+    fn ctrl_c_leaves_nothing_half_done() {
+        use std::process::{Command, Stdio};
+        use std::time::{Duration, Instant};
+
+        const FILE: &str = "KRAMPUS_TEST_HALF_DONE";
+        if let Some(path) = std::env::var_os(FILE) {
+            let start = Instant::now();
+            let _ = write_new(Path::new(&path), |file| {
+                while start.elapsed() < Duration::from_secs(20) {
+                    file.write_all(b"half").unwrap();
+                    std::thread::sleep(Duration::from_millis(1));
+                }
+                Ok(())
+            });
+            return;
+        }
+
+        let path = std::env::temp_dir().join(format!("krampus-half-{}", std::process::id()));
+        let mut program = Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "tests::ctrl_c_leaves_nothing_half_done"])
+            .env(FILE, &path)
+            .stdout(Stdio::null())
+            .spawn()
+            .unwrap();
+        let start = Instant::now();
+        while fs::metadata(&path).map_or(0, |file| file.len()) == 0 {
+            assert!(
+                start.elapsed() < Duration::from_secs(10),
+                "nothing was written"
+            );
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        let id = program.id().to_string();
+        assert!(
+            Command::new("kill")
+                .args(["-INT", &id])
+                .status()
+                .unwrap()
+                .success()
+        );
+        let status = program.wait().unwrap();
+        let left = path.exists();
+        let _ = fs::remove_file(&path);
+        assert!(!left, "a half done file is left");
+        assert_eq!(status.code(), Some(130));
     }
 }
