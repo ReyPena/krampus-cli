@@ -1,37 +1,78 @@
-# Krampus-cli
+# Krampus
 
-An early experiment from 2023: the start of an extendable command line tool, written
-in Rust. It is a skeleton, not a finished tool.
+A small terminal toolbox for security testing, written in Rust. One list: pick a tool, answer its
+questions, read the result.
 
-The only command, `interactive`, prints a header (a title, plus a small PNG turned into
-ASCII art and centered to the terminal width) and a welcome message, then exits. There is
-no menu yet, and the AWS module is an empty file.
+![The krampus menu: a horned goat skull in red, the legal warning, and the list of tools](docs/screenshot.png)
 
-![The krampus interactive command, showing the title banner and ASCII art](docs/screenshot.png)
+> [!WARNING]
+> **For legal use only.** Krampus is meant to be used according to the law. Test only what you own or
+> have clear permission to test. The author is not responsible for misuse or damage caused by this tool,
+> or for what bad actors do with it.
 
-```
-$ krampus --help
-Utility extendable cli
-
-Usage: krampus [COMMAND]
-
-Commands:
-  interactive  Run in interactive mode [aliases: i]
-  help         Print this message or the help of the given subcommand(s)
-```
+Krampus is at an early stage. One tool works today, and the rest are listed under [Plugins](#plugins).
 
 ## Run it
 
-You need a current stable [Rust](https://www.rust-lang.org/tools/install) toolchain
-(1.88 or newer).
+You need [Rust](https://www.rust-lang.org/tools/install) 1.88 or newer, on macOS or Linux.
 
 ```sh
-cargo run -- interactive
-cargo test
+cargo install --git https://github.com/ReyPena/krampus-cli
+krampus
 ```
 
-Built with [clap](https://docs.rs/clap), [image](https://docs.rs/image) and
-[terminal_size](https://docs.rs/terminal_size).
+In the menu, type to filter, move with the arrows, choose with enter, and go back with esc.
 
-The repository also contains the `.zshrc` and `.wezterm.lua` config files the author was
-using on Linux in 2024. The tool does not use them.
+Every tool also runs without the menu:
+
+```sh
+krampus hash 5d41402abc4b2a76b9719d911017c592
+krampus hash 5d41402abc4b2a76b9719d911017c592 words.txt
+krampus hash --help
+```
+
+## Plugins
+
+| Category | Plugin | What it does | Status |
+|---|---|---|---|
+| encryption | `hash` | Identify a hash and test it against a word list | Ready |
+| encryption | `lock` | Encrypt or decrypt a file with a password | Next |
+| network | `ports` | Find open ports on a machine | Next |
+| network | `hosts` | Find devices on your network | Next |
+| network | `dns` | Look up the DNS records of a domain | Planned |
+| network | `whois` | Show who registered a domain or address | Planned |
+| network | `trace` | Show the route to a machine | Planned |
+| network | `banner` | Read the name and version a service announces | Planned |
+| wifi | `scan` | List nearby networks, their channel and signal | Planned |
+| wifi | `audit` | Point out nearby networks with weak or no security | Planned |
+| web | `cert` | Check a site's certificate and TLS versions | Planned |
+| web | `headers` | Check a site's security headers | Planned |
+| web | `paths` | Look for pages and files left exposed on a site | Planned |
+| encryption | `encode` | Encode or decode base64, hex and URLs | Planned |
+| encryption | `jwt` | Read a JSON Web Token and point out weak settings | Planned |
+| encryption | `password` | Make a strong password, or rate one | Planned |
+| files | `secrets` | Find passwords and keys left in a folder | Planned |
+| files | `metadata` | Show the hidden details in a photo or document | Planned |
+| system | `listening` | Show which programs accept connections on this computer | Planned |
+| system | `ssh` | Check an SSH configuration for weak settings | Planned |
+
+## Add a plugin
+
+Plugins are built into the program. Each one is a single file in its category's folder, such as
+[`src/tools/encryption/hash.rs`](src/tools/encryption/hash.rs):
+
+```rust
+pub const TOOL: Tool = Tool {
+    category: "encryption",
+    name: "hash",
+    about: "Identify a hash and test it against a word list",
+    questions: &[
+        Question::required("hash", "Which hash?"),
+        Question::optional("wordlist", "Word list file? (empty to only identify it)"),
+    ],
+    run,
+};
+```
+
+Then add it to the list in [`src/tools/mod.rs`](src/tools/mod.rs). The menu, the command and its help are
+built from that. Run `cargo test` before you commit.
