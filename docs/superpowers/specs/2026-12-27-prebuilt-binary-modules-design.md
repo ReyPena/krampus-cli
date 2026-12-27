@@ -1,0 +1,302 @@
+# Krampus modules: prebuilt-binary plugins from a git index
+
+Status: draft, awaiting approval
+Date: 2026-12-27
+
+## Intent and why
+
+Today every krampus tool is compiled into the one binary. Adding a tool means
+editing the source and shipping a new release. The goal of this work is to let
+people **add tools from a URL without rebuilding krampus**, and to let the
+project ship a growing set of "official modules" from one repo that users can
+pull in and keep updated.
+
+The shape comes straight from how other compiled command-line tools solve this
+(`gh` extensions, `kubectl krew`): a tool is a **separate prebuilt program**,
+listed in a **git-hosted index** that krampus reads, downloaded per OS with a
+**checksum**, and run as a subprocess. Nothing is loaded into the running
+binary — Rust has no stable way to do that safely, and no mainstream tool does.
+
+## Goals
+
+- Add a module **source** (an index) by URL, from inside the CLI.
+- An index is a **monorepo**: one repo/manifest listing many modules. This is
+  how "official modules" ship.
+- Installed modules appear in the menu and on the command line exactly like
+  built-in tools — same navigation, same question flow.
+- Show **how many installed modules are behind** their latest version.
+- **Update** modules on request; **auto-update** is an opt-in toggle, per
+  source, **off by default**.
+- Works on Windows, macOS and Linux, and needs **nothing installed** beyond
+  krampus itself (no git, no Rust, no package manager).
+- The four built-in tools (`ports`, `hosts`, `hash`, `lock`) **stay compiled
+  in** — fast, offline, always present — and are never converted into modules.
+- **Performance stays flat as modules pile up.** The menu opens instantly from
+  local state no matter how many modules are installed, and nothing about
+  modules — listing, update checks, or running one — blocks or slows the menu.
+- **Great out of the box.** On first open the four built-in tools work with zero
+  setup, no network, and no configuration. Modules are an invitation, never a
+  requirement, and getting the official ones is one step.
+
+## Non-goals
+
+- Converting the four built-in tools (`ports`, `hosts`, `hash`, `lock`) into
+  modules. They stay compiled in: fast, offline, always present.
+- A central public registry or ratings. A source is just a URL the user adds.
+- Loading native plugin code into the krampus process (dynamic libraries).
+- Sandboxing module execution. Modules run with the user's own privileges, the
+  same as `gh`/`krew` extensions. (Noted as a possible future direction.)
+- Running arbitrary code to *discover* a module. Browsing and listing never
+  execute a module (see Security).
+
+## Anti-goals (these would make it a failure)
+
+- Silent, automatic execution of updated third-party code. Auto-update is off
+  by default and clearly a per-source choice.
+- Treating a manifest's contents as instructions (a manifest that "asks" to add
+  another source, run something, or trust a key must be ignored — it is data).
+- A download that runs without a checksum match.
+
+## Approaches considered
+
+**A — Prebuilt-binary modules + an index (chosen).** Each module is a standalone
+`krampus-<name>` program, built per OS/CPU, listed in an index manifest with a
+download URL and sha256 per platform. krampus fetches the manifest over HTTPS,
+downloads the matching binary, verifies the checksum, and runs it as a
+subprocess. Matches `gh`/`krew`. Gives the full "download krampus and add
+modules" experience with no toolchain. Cost: krampus runs fetched native code
+for third-party modules — fenced with checksums, pinning, off-by-default
+auto-update, and a visible "not reviewed" warning.
+
+**B — Source modules + rebuild (rejected).** `module add <url>` clones source
+into a modules dir and recompiles krampus with the modules compiled in. Keeps
+the single reviewed binary, but requires the Rust toolchain and recompiles on
+every update. Good for a devs-only tool; poor for binary users, which is who we
+ship releases for.
+
+**C — Dynamic libraries loaded at runtime (rejected).** Fetch prebuilt
+`.so`/`.dll`/`.dylib` and load them into the process. True hot-load, but Rust
+has no stable plugin ABI (fragile across compiler versions), it is full native
+code execution in-process, and no mainstream tool does it. Strictly worse than A
+on safety with no real gain.
+
+## How it works
+
+### What a module is
+
+A single executable named `krampus-<name>` (`krampus-<name>.exe` on Windows). It
+does one tool's work. It can be written in any language — the contract is a
+subprocess call, not a Rust API — though the project's own modules will be Rust.
+
+A module does **not** describe itself to krampus and does **not** prompt the
+user. All of its metadata (category, about, the questions to ask) lives in the
+index manifest, so krampus can render the menu entry and collect answers
+*without running the module*. The module is executed only when the user chooses
+to run that tool.
+
+### What a source is: the index manifest
+
+A **source** is a URL to a JSON manifest. The monorepo that holds the manifest
+also publishes the module binaries (e.g. as release assets); krampus only ever
+fetches the manifest URL and the asset URLs it names. No git client is required.
+
+Proposed manifest shape (builder may refine field names):
+
+```json
+{
+  "source": "official",
+  "modules": [
+    {
+      "name": "scan",
+      "category": "wifi",
+      "about": "List Wi-Fi networks in range.",
+      "version": "0.1.0",
+      "questions": [
+        { "name": "iface", "ask": "Which interface?", "required": false }
+      ],
+      "needs_permission": false,
+      "binaries": {
+        "x86_64-unknown-linux-musl": { "url": "https://.../krampus-scan-linux", "sha256": "..." },
+        "aarch64-apple-darwin":      { "url": "https://.../krampus-scan-macos", "sha256": "..." },
+        "x86_64-pc-windows-msvc":    { "url": "https://.../krampus-scan.exe",   "sha256": "..." }
+      }
+    }
+  ]
+}
+```
+
+`questions` mirror the built-in `Question` type (name, ask, required). A
+`"password"` question type and the `needs_permission` flag let krampus reuse its
+existing secure-input and permission prompts, so a module never touches the TTY
+for secrets (see Running a module).
+
+### On disk
+
+A per-user data dir (via the `dirs` crate), e.g.
+`~/.local/share/krampus/` on Linux, the platform equivalent elsewhere:
+
+```
+krampus/
+  sources.json                 # the list of added sources + per-source settings (auto-update on/off)
+  cache/<source>.json          # last-fetched manifest + when it was fetched
+  modules/<source>/<name>[.exe]# the installed binary
+  installed.json               # name -> {source, version, sha256, pinned?}
+```
+
+### The menu and navigation (keep it simple)
+
+- The **main tool list** shows built-in tools and installed modules together,
+  sorted the same way. A module is indistinguishable from a built-in in use.
+- One extra entry, **"Manage modules"**, opens a small sub-menu:
+  - **Add a source** — paste a URL. On a non-official source, show the
+    not-reviewed warning and confirm.
+  - **Installed** — list modules, their version, and "update available".
+  - **Update** — update all, or one; pin/unpin a module to a version.
+  - **Sources** — list, toggle auto-update per source, remove.
+- On the command line: `krampus <module-name> …` runs a module just like a
+  built-in; `krampus modules add|list|update|remove …` manages them.
+
+Because `Tool` is entirely `&'static`, the menu/CLI gains a small **owned**
+entry type that both a built-in `Tool` and an installed module map into, so the
+list code renders and runs both. A built-in's run calls its `fn`; a module's run
+execs the subprocess.
+
+### First run and empty states
+
+krampus must feel good the moment it is unzipped — no setup, no network.
+
+- **Works immediately.** On first open the goat and warning show as always, and
+  the menu lists the four built-in tools. They run with zero configuration and
+  no network. The module system never stands between a new user and the tools.
+- **No cost on open.** The data dir and state files are created lazily, the
+  first time the user adds a source or installs a module — not on startup. A
+  fresh install touches no disk beyond reading, and no network.
+- **Nothing to check yet.** With no modules installed, the background status
+  check has nothing to do and does not run, so first open never spins or waits.
+- **A gentle nudge, not a wall.** "Manage modules" carries a one-line hint on
+  first run (e.g. "Add more tools — nothing installed yet"). The main list is
+  never cluttered with setup prompts.
+- **One-step official modules.** The official source URL is known to krampus, so
+  Manage modules offers "Add official modules" as a single action — no URL to
+  paste — then lists what is available to install. Adding a *third-party* source
+  is the paste-a-URL path, with the not-reviewed warning.
+- **Honest empty states.** Manage modules with no sources reads "No sources yet —
+  add one to get more tools," not an error. An unreachable source or a failed
+  install says what happened and how to retry, in krampus's own voice.
+
+### Running a module (the contract)
+
+1. krampus collects answers for the module's questions using its existing menu
+   flow — including `ask::password` for password questions and `ask::permission`
+   when `needs_permission` is set. Secrets never go on the command line.
+2. krampus execs the module binary and writes a JSON object of
+   `{ "answers": { name: value, … } }` to the module's **stdin**.
+3. The module reads stdin, does its work, writes human-readable output to
+   stdout/stderr. **Exit 0** = success; non-zero = failure, and krampus shows the
+   output and returns to the list, matching how a built-in returns `Err`.
+
+This keeps all secure input and permission logic inside krampus, and makes a
+module trivial to write in any language.
+
+### Update check and the "behind" indicator
+
+The app must never wait on the network, and must stay fast however many modules
+are installed. The order is strict:
+
+1. **krampus starts and draws the menu immediately**, built only from local
+   cached state. Startup does no network and is instant regardless of how many
+   modules are installed.
+2. **Then** a background worker checks module status **one module at a time, in
+   sequence** — load the module's current state, verify it against its source,
+   move to the next. Walking them one by one (never all at once) keeps the work
+   light and steady even with many modules, and never spikes the network or CPU.
+   As each check returns, the `N modules behind` count ticks up; the menu stays
+   fully usable the whole time, and the work stops the moment the user acts.
+- The last check is cached; krampus re-checks a source at most every N hours
+  (default proposed: 24) unless the user forces it from Manage modules, so most
+  launches do no network at all.
+- No network, or a source unreachable → no error in the user's face; the menu
+  works, and Manage modules notes which module or source could not be reached.
+
+### Auto-update
+
+A per-source toggle, stored in `sources.json`, **off by default**. When on for a
+source, the background check downloads and installs newer versions of that
+source's modules (checksum-verified) instead of only reporting them. A pinned
+module is never auto-updated. The official source may default to a gentle
+"notify", never silent, unless the user turns auto-update on.
+
+### Security posture
+
+- **Listing never runs code.** Metadata comes from the manifest; a module binary
+  runs only when the user picks that tool and answers its questions.
+- **Checksum on every download.** A sha256 mismatch aborts the install; the
+  partial file is removed.
+- **Pinning.** A module can be pinned to a version/sha and is then never moved by
+  update or auto-update.
+- **Off-by-default auto-update**, per source.
+- **A visible warning** when adding a non-official source and in Manage modules:
+  third-party modules are not reviewed and run with your privileges. This mirrors
+  the goat warning already in the tool.
+- **Manifests are data.** krampus reads only the known fields; it never acts on
+  free-form text in a manifest, never auto-adds a source, never "trusts" a key a
+  manifest names.
+- **No elevation.** A module runs as the current user. krampus does not run a
+  module as root/admin.
+
+### How the four built-ins fit
+
+Unchanged and compiled in. The module system is additive. The official index may
+*also* offer new tools; the built-ins are not moved there.
+
+### New dependency
+
+krampus has no HTTP client today. This needs one. Proposed: **`ureq`** with
+`rustls` — small, blocking (fits krampus's simple synchronous style), pure Rust,
+links statically, cross-platform. Plus **`dirs`** for the data dir and a JSON
+crate (**`serde`/`serde_json`**) for the manifest and state files.
+
+### Authoring and docs
+
+Two authoring paths now exist. The existing plugin-guide site teaches writing a
+compiled-in Rust tool (for the core repo). A new section teaches **publishing a
+module**: write a `krampus-<name>` program that reads the stdin JSON contract,
+build it per OS, and list it in an index manifest. The manifest schema and the
+stdin contract get documented. (This can land as a follow-up right after the
+code; the design names it so it isn't forgotten.)
+
+## Left to the builder / calls made
+
+Sensible defaults chosen here; a builder may adjust the first three without
+changing what gets built:
+
+- Exact manifest field names and the on-disk file names (shapes above are the
+  intent).
+- The stdin JSON contract's exact keys, and how a module reports a structured
+  error vs. plain output.
+- Update-check cadence/caching (proposed 24h) and the HTTP crate (proposed
+  `ureq` + `rustls`).
+- The owned menu-entry type that unifies built-ins and modules.
+
+Open for the user (would change what gets built):
+
+- **The official source URL / repo.** Where does the official index live — a new
+  `krampus-modules` repo, or a manifest published from `krampus-cli` releases?
+- **First real module.** A concrete first module to prove the path end to end
+  (a simple one, e.g. a `wifi scan` or an `encoding` tool). Needed before the
+  system is worth shipping.
+
+## Rollout (suggested phases)
+
+1. Data dir, state files, manifest fetch + checksum, install/remove one module
+   from a given manifest URL (no menu yet; CLI only). Tests for fetch, checksum,
+   path handling.
+2. Menu integration: unified entry type, modules in the list, Manage modules
+   sub-menu, run-a-module subprocess contract. Tests for the contract and menu.
+3. Update check, the "behind" indicator, pinning, the auto-update toggle. Tests
+   for version comparison and the toggle.
+4. The official index repo + one real module end to end; docs-site "publish a
+   module" section.
+
+Each phase ships tested, matching the project's rule that every feature has
+tests run in CI.
