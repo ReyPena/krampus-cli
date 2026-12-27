@@ -91,15 +91,17 @@ None of them needs root or an administrator.
 
 ## Use it with an AI
 
-[`skills/krampus/SKILL.md`](skills/krampus/SKILL.md) teaches an AI agent how to use krampus. Codex, Copilot CLI and
-Gemini CLI read skills from `~/.agents/skills`:
+[`skills/krampus/SKILL.md`](skills/krampus/SKILL.md) teaches an AI agent how to use krampus and how to create
+a plugin for it. Codex, Copilot CLI and Gemini CLI read skills from `~/.agents/skills`:
 
 ```sh
 mkdir -p ~/.agents/skills/krampus
-curl -L https://raw.githubusercontent.com/ReyPena/krampus-cli/main/skills/krampus/SKILL.md -o ~/.agents/skills/krampus/SKILL.md
+cd ~/.agents/skills/krampus
+curl -LO https://raw.githubusercontent.com/ReyPena/krampus-cli/main/skills/krampus/SKILL.md
+curl -LO https://raw.githubusercontent.com/ReyPena/krampus-cli/main/skills/krampus/creating-plugins.md
 ```
 
-For Claude Code, use `~/.claude/skills` instead. With any other AI, give it the text of that file.
+For Claude Code, use `~/.claude/skills` instead. With any other AI, give it the text of those files.
 
 The AI can run what is safe on its own. Permission to test a public address and passwords stay with you: krampus
 asks for them in your terminal.

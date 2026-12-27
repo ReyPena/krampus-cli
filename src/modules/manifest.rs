@@ -246,6 +246,16 @@ mod tests {
         source().read(&json!({ "modules": modules }).to_string())
     }
 
+    #[test]
+    fn the_example_for_authors_is_valid() {
+        let guide = include_str!("../../skills/krampus/creating-plugins.md");
+        let (_, rest) = guide.split_once("```json\n").unwrap();
+        let (example, _) = rest.split_once("```").unwrap();
+        let example = example.replace("<64 hex digits>", &"a".repeat(64));
+        let source = Source::new("http://127.0.0.1:8000/krampus.json").unwrap();
+        assert_eq!(source.read(&example).unwrap()[0].name, "lines");
+    }
+
     /// Changes one part of a good module.
     fn with(part: &str, value: Value) -> Result<Vec<Module>, String> {
         let mut module = module();

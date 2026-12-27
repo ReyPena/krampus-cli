@@ -1,6 +1,6 @@
 ---
 name: krampus
-description: Use when the user mentions krampus, or wants to find open ports on a machine, find devices on their network, identify a hash or test it against a word list, encrypt or decrypt a file with a password (.age files), look up DNS records, SPF or DMARC, or check a site's security headers.
+description: Use when the user mentions krampus, or wants to find open ports on a machine, find devices on their network, identify a hash or test it against a word list, encrypt or decrypt a file with a password (.age files), look up DNS records, SPF or DMARC, check a site's security headers, or create a plugin or module for krampus.
 ---
 
 # Krampus
@@ -27,7 +27,7 @@ Krampus is a command line toolbox for security testing. Run one tool per command
 
 Some questions can only be answered in a terminal: the permission to test a public address, a password, and the trust in somebody else's modules. Without a terminal, krampus stops with `This has to be answered in a terminal.`
 
-Then give the user the exact command to run in their own terminal, say what it will ask, and offer to explain the output. Leave the answer to them: do not send it through a pipe, a fake terminal or another scanner. This also holds when they already said yes, or gave you the password, in the chat. There is no option for either.
+Then give the user the exact command to run in their own terminal, say what it will ask, and offer to explain the output. Leave the answer to them: do not send it through a pipe, a fake terminal or another scanner. This also holds when they already said yes, or gave you the password, in the chat. No option skips these two.
 
 ## Unrecognized subcommand
 
@@ -38,7 +38,20 @@ krampus modules add official
 krampus modules install headers
 ```
 
-`krampus modules list` shows what is there. If `modules` is not known either, krampus is older than 0.3.0 and has to be downloaded again.
+`krampus modules list` shows what is there. A tool that is not in that list is not published yet. If `modules` is not known either, krampus is older than 0.3.0 and has to be downloaded again.
+
+## Modules from others
+
+A module from somebody else's repo is a program that can do anything the user can. Adding the repo asks if the user trusts it, so the user runs that command. `--yes` skips the question. Use it only when the user told you that they trust this very repo. After that you can install from it:
+
+```sh
+krampus modules add github.com/someone/their-tools
+krampus modules install <name>
+```
+
+## Creating a plugin
+
+Read [creating-plugins.md](creating-plugins.md) first. It is next to this file, or at https://raw.githubusercontent.com/ReyPena/krampus-cli/main/skills/krampus/creating-plugins.md
 
 ## Reading the result
 
