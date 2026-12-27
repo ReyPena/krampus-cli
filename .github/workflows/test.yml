@@ -50,6 +50,9 @@ jobs:
           printf 'one\nhello\n' > words.txt
           package/krampus hash 5d41402abc4b2a76b9719d911017c592 words.txt | grep hello
           package/krampus ports 127.0.0.1 1-20 | grep '0 did not answer'
+      - name: Check that Windows needs no extra files
+        if: matrix.name == 'windows'
+        run: "! grep -qai vcruntime140 package/krampus.exe"
       - name: Pack it
         run: |
           cp README.md package/

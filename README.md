@@ -57,6 +57,18 @@ cargo test                         # run the tests
 cargo install --path .             # install it as "krampus"
 ```
 
+### Build one file and run it
+
+Krampus is a single program with everything inside, so nothing has to be installed:
+
+```sh
+cargo build --release
+./target/release/krampus           # on Windows: .\target\release\krampus.exe
+```
+
+You can copy that file anywhere, such as a USB stick, and run it on another computer with the same system
+and processor. That computer does not need Rust. To remove krampus, delete the file.
+
 ## Use it
 
 In the menu, type to filter, move with the arrows, choose with enter, and go back with esc.
