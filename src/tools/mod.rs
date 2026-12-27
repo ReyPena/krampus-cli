@@ -1,10 +1,16 @@
 //! Every tool krampus has. To add one, write its file and add a line here.
 
 mod encryption;
+mod network;
 
 use crate::tool::Tool;
 
-pub const ALL: &[Tool] = &[encryption::hash::TOOL];
+pub const ALL: &[Tool] = &[
+    network::ports::TOOL,
+    network::hosts::TOOL,
+    encryption::hash::TOOL,
+    encryption::lock::TOOL,
+];
 
 #[cfg(test)]
 mod tests {

@@ -1,6 +1,7 @@
 //! What a tool is: a name, some questions and a function.
 
 use std::collections::HashMap;
+use std::path::PathBuf;
 
 pub struct Tool {
     pub category: &'static str,
@@ -50,5 +51,37 @@ impl Answers {
             .get(name)
             .map(String::as_str)
             .filter(|value| !value.is_empty())
+    }
+
+    /// The answer as a file path. The shell does not expand `~/` for text typed in the menu.
+    pub fn path(&self, name: &str) -> Option<PathBuf> {
+        let text = self.get(name)?;
+        match (text.strip_prefix("~/"), std::env::home_dir()) {
+            (Some(rest), Some(home)) => Some(home.join(rest)),
+            _ => Some(PathBuf::from(text)),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn trims_answers_and_skips_empty_ones() {
+        let mut answers = Answers::default();
+        answers.set("file", " a b.txt ");
+        answers.set("list", "  ");
+        assert_eq!(answers.get("file"), Some("a b.txt"));
+        assert_eq!(answers.get("list"), None);
+        assert_eq!(answers.get("other"), None);
+    }
+
+    #[test]
+    fn expands_the_home_folder() {
+        let mut answers = Answers::default();
+        answers.set("file", "~/a.txt");
+        let expected = std::env::home_dir().unwrap().join("a.txt");
+        assert_eq!(answers.path("file"), Some(expected));
     }
 }

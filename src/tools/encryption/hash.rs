@@ -25,16 +25,17 @@ fn run(answers: &Answers) -> Result<(), String> {
     let kind = identify(hash).ok_or("This does not look like a hash krampus knows.")?;
     println!("Type   {}", kind.name());
 
-    let Some(path) = answers.get("wordlist") else {
+    let Some(path) = answers.path("wordlist") else {
         return Ok(());
     };
     let Kind::Plain(_, digest) = kind else {
         return Err("Krampus can only test MD5, SHA-1 and SHA-2 hashes.".into());
     };
     let target = from_hex(hash).ok_or("This is not a valid hash.")?;
-    let file = File::open(path).map_err(|error| format!("Cannot open {path}: {error}"))?;
+    let file =
+        File::open(&path).map_err(|error| format!("Cannot open {}: {error}", path.display()))?;
     let (word, tested) = search(BufReader::new(file), &target, digest)
-        .map_err(|error| format!("Cannot read {path}: {error}"))?;
+        .map_err(|error| format!("Cannot read {}: {error}", path.display()))?;
     match word {
         Some(word) => println!("Match  {word}"),
         None => println!("Match  none in {tested} words"),

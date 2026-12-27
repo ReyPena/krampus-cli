@@ -1,3 +1,4 @@
+mod ask;
 mod goat;
 mod menu;
 mod tool;

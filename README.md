@@ -10,7 +10,7 @@ questions, read the result.
 > have clear permission to test. The author is not responsible for misuse or damage caused by this tool,
 > or for what bad actors do with it.
 
-Krampus is at an early stage. One tool works today, and the rest are listed under [Plugins](#plugins).
+Krampus is at an early stage. Four tools work today, and the rest are listed under [Plugins](#plugins).
 
 ## Run it
 
@@ -26,19 +26,32 @@ In the menu, type to filter, move with the arrows, choose with enter, and go bac
 Every tool also runs without the menu:
 
 ```sh
-krampus hash 5d41402abc4b2a76b9719d911017c592
+krampus ports 192.168.1.10                 # the 40 most common ports
+krampus ports 192.168.1.10 22,80,8000-8100
+krampus hosts
 krampus hash 5d41402abc4b2a76b9719d911017c592 words.txt
-krampus hash --help
+krampus lock notes.txt                     # makes notes.txt.age
+krampus lock notes.txt.age                 # makes notes.txt again
+krampus ports --help
 ```
+
+None of them needs root.
+
+- **ports** asks if you have permission before it tests anything outside a private network.
+- **hosts** looks at your own network, up to 254 addresses. On a Mac, a terminal other than Apple's
+  may first need permission in System Settings, Privacy & Security, Local Network.
+- **lock** uses the standard [age](https://age-encryption.org) format, so other age programs can open
+  the files. It never overwrites or deletes a file, so the original stays until you remove it. There is
+  no way to recover a forgotten password.
 
 ## Plugins
 
 | Category | Plugin | What it does | Status |
 |---|---|---|---|
 | encryption | `hash` | Identify a hash and test it against a word list | Ready |
-| encryption | `lock` | Encrypt or decrypt a file with a password | Next |
-| network | `ports` | Find open ports on a machine | Next |
-| network | `hosts` | Find devices on your network | Next |
+| encryption | `lock` | Encrypt or decrypt a file with a password | Ready |
+| network | `ports` | Find open ports on a machine | Ready |
+| network | `hosts` | Find devices on your network | Ready |
 | network | `dns` | Look up the DNS records of a domain | Planned |
 | network | `whois` | Show who registered a domain or address | Planned |
 | network | `trace` | Show the route to a machine | Planned |
