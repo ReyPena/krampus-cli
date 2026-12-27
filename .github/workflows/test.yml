@@ -1,8 +1,9 @@
-name: Test
+name: Test and publish
 
 on:
   push:
     branches: [main]
+    tags: ["v*"]
   pull_request:
   workflow_dispatch:
 
@@ -14,7 +15,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        include:
+          - { name: linux, os: ubuntu-latest, targets: x86_64-unknown-linux-musl }
+          - { name: macos, os: macos-latest, targets: aarch64-apple-darwin x86_64-apple-darwin }
+          - { name: windows, os: windows-latest, targets: x86_64-pc-windows-msvc }
+    name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     defaults:
@@ -22,22 +27,85 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@v7
-      - run: rustup update stable && rustup default stable
+      - name: Get Rust
+        run: |
+          rustup update stable
+          rustup default stable
+          rustup target add ${{ matrix.targets }}
       - run: cargo fmt --check
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo test --locked
-      - run: cargo build --locked --release
-      - name: Try the tools
+      - name: Build the program
+        run: |
+          mkdir package
+          for target in ${{ matrix.targets }}; do cargo build --locked --release --target $target; done
+          case ${{ matrix.name }} in
+            # One program for both Apple and Intel Macs.
+            macos) lipo -create target/*-apple-darwin/release/krampus -output package/krampus ;;
+            linux) cp target/${{ matrix.targets }}/release/krampus package/ ;;
+            windows) cp target/${{ matrix.targets }}/release/krampus.exe package/ ;;
+          esac
+      - name: Try the program
         run: |
           printf 'one\nhello\n' > words.txt
-          target/release/krampus hash 5d41402abc4b2a76b9719d911017c592 words.txt | grep hello
-          target/release/krampus ports 127.0.0.1 1-20 | grep '0 did not answer'
-      # The program, kept with the run so it can be downloaded and tried.
+          package/krampus hash 5d41402abc4b2a76b9719d911017c592 words.txt | grep hello
+          package/krampus ports 127.0.0.1 1-20 | grep '0 did not answer'
+      - name: Pack it
+        run: |
+          cp README.md package/
+          cd package
+          if [ ${{ matrix.name }} = windows ]; then
+            7z a ../krampus-windows.zip .
+          else
+            tar czf ../krampus-${{ matrix.name }}.tar.gz *
+          fi
+      # Kept with every run, so any change can be installed and tried.
       - uses: actions/upload-artifact@v7
         with:
-          name: krampus-${{ runner.os }}-${{ runner.arch }}
-          path: |
-            target/release/krampus
-            target/release/krampus.exe
+          name: krampus-${{ matrix.name }}
+          path: krampus-${{ matrix.name }}.*
           if-no-files-found: error
           retention-days: 30
+
+  # A tag such as v0.2.0 puts the three downloads on the releases page.
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check that the tag matches the version
+        run: grep -qx "version = \"${GITHUB_REF_NAME#v}\"" Cargo.toml
+      - uses: actions/download-artifact@v8
+        with:
+          path: downloads
+          merge-multiple: true
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd downloads
+          sha256sum * > SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" * --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes
+
+  docs:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+      - id: deploy
+        uses: actions/deploy-pages@v5

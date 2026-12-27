@@ -26,18 +26,29 @@ const HEADER: &[u8] = b"age-encryption.org/v1\n";
 
 fn run(answers: &Answers) -> Result<(), String> {
     let path = answers.path("file").ok_or("Enter a file.")?;
+    let (done, output) = convert(&path, ask::password)?;
+    println!("{done}  {}", output.display());
+    println!("The original file is still there.");
+    Ok(())
+}
+
+/// Locks or unlocks a file into a new one. `password` is told whether it is for a new lock.
+fn convert(
+    path: &Path,
+    password: impl FnOnce(bool) -> Result<String, String>,
+) -> Result<(&'static str, PathBuf), String> {
     let cannot_read = |error| format!("Cannot read {}: {error}", path.display());
-    if fs::metadata(&path).map_err(cannot_read)?.is_dir() {
+    if fs::metadata(path).map_err(cannot_read)?.is_dir() {
         return Err("This is a folder. Krampus locks one file at a time.".into());
     }
-    let mut input = File::open(&path).map_err(cannot_read)?;
+    let mut input = File::open(path).map_err(cannot_read)?;
     let locked = is_locked(&mut input).map_err(cannot_read)?;
 
-    let output = output_path(&path, locked);
+    let output = output_path(path, locked);
     if output.exists() {
         return Err(already_exists(&output));
     }
-    let password = SecretString::from(ask::password(!locked)?);
+    let password = SecretString::from(password(!locked)?);
     write_new(&output, |file| {
         if locked {
             unlock(input, file, password)
@@ -45,11 +56,7 @@ fn run(answers: &Answers) -> Result<(), String> {
             lock(input, file, scrypt::Recipient::new(password)).map_err(|error| error.to_string())
         }
     })?;
-
-    let done = if locked { "Unlocked" } else { "Locked" };
-    println!("{done}  {}", output.display());
-    println!("The original file is still there.");
-    Ok(())
+    Ok((if locked { "Unlocked" } else { "Locked" }, output))
 }
 
 fn is_locked(file: &mut File) -> io::Result<bool> {
@@ -181,11 +188,28 @@ mod tests {
         assert_eq!(name("a/b", true), Path::new("a/b.unlocked"));
     }
 
+    /// An empty folder for one test, removed at the end.
+    struct Folder(PathBuf);
+
+    impl Folder {
+        fn new(test: &str) -> Self {
+            let name = format!("krampus-{test}-{}", std::process::id());
+            let path = std::env::temp_dir().join(name);
+            fs::create_dir(&path).unwrap();
+            Self(path)
+        }
+    }
+
+    impl Drop for Folder {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
     #[test]
     fn never_overwrites_and_cleans_up_after_a_failure() {
-        let folder = std::env::temp_dir().join(format!("krampus-test-{}", std::process::id()));
-        fs::create_dir_all(&folder).unwrap();
-        let path = folder.join("file");
+        let folder = Folder::new("write");
+        let path = folder.0.join("file");
 
         assert!(write_new(&path, |_| Err("stop".into())).is_err());
         assert!(!path.exists());
@@ -193,6 +217,48 @@ mod tests {
         fs::write(&path, "mine").unwrap();
         assert!(write_new(&path, |_| Ok(())).is_err());
         assert_eq!(fs::read(&path).unwrap(), b"mine");
-        fs::remove_dir_all(&folder).unwrap();
+    }
+
+    #[test]
+    fn locks_and_unlocks_a_file() {
+        let folder = Folder::new("convert");
+        let note = folder.0.join("note.txt");
+        let locked = folder.0.join("note.txt.age");
+        fs::write(&note, "hello").unwrap();
+
+        let result = convert(&note, |new| {
+            assert!(new, "a new password is asked for twice");
+            Ok("goat".into())
+        });
+        assert_eq!(result, Ok(("Locked", locked.clone())));
+        assert_eq!(fs::read(&note).unwrap(), b"hello", "the original stays");
+
+        let refused = convert(&note, |_| panic!("asked before looking for the new file"));
+        assert!(refused.unwrap_err().contains("already exists"));
+
+        fs::remove_file(&note).unwrap();
+        let wrong = convert(&locked, |_| Ok("sheep".into()));
+        assert_eq!(wrong, Err("Wrong password.".into()));
+        assert!(!note.exists());
+
+        let result = convert(&locked, |new| {
+            assert!(!new);
+            Ok("goat".into())
+        });
+        assert_eq!(result, Ok(("Unlocked", note.clone())));
+        assert_eq!(fs::read(&note).unwrap(), b"hello");
+    }
+
+    #[test]
+    fn refuses_folders_and_missing_files() {
+        let folder = Folder::new("refuse");
+        let never = |_| panic!("asked for a password");
+        assert!(convert(&folder.0, never).unwrap_err().contains("folder"));
+        let missing = folder.0.join("missing");
+        assert!(
+            convert(&missing, never)
+                .unwrap_err()
+                .contains("Cannot read")
+        );
     }
 }

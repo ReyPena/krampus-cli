@@ -257,4 +257,18 @@ mod tests {
         assert!(COMMON.is_sorted_by(|a, b| a.0 < b.0));
         assert!(COMMON.len() <= AT_ONCE);
     }
+
+    #[test]
+    fn finds_addresses() {
+        assert_eq!(resolve("127.0.0.1"), Ok("127.0.0.1".parse().unwrap()));
+        assert_eq!(resolve("::1"), Ok("::1".parse().unwrap()));
+        assert!(resolve("localhost").unwrap().is_loopback());
+        assert!(resolve("https://example.com/").is_err());
+    }
+
+    #[test]
+    fn names_services() {
+        assert_eq!(service(22), "ssh");
+        assert_eq!(service(1), "unknown");
+    }
 }

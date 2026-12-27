@@ -5,7 +5,7 @@ use std::fmt;
 use inquire::{InquireError, Select, Text, required};
 
 use crate::goat;
-use crate::tool::{Answers, Tool};
+use crate::tool::{Answers, Question, Tool};
 use crate::tools;
 
 struct Row(&'static Tool);
@@ -45,7 +45,7 @@ fn browse() -> Result<(), InquireError> {
         let Some(Row(tool)) = picked else {
             return Ok(());
         };
-        if let Some(answers) = ask(tool)? {
+        if let Some(answers) = ask(tool, prompt)? {
             println!();
             if let Err(problem) = (tool.run)(&answers) {
                 println!("{problem}");
@@ -65,15 +65,14 @@ fn matches(typed: &str, row: &str) -> bool {
 }
 
 /// Esc goes back one question, and from the first one to the list (`None`).
-fn ask(tool: &Tool) -> Result<Option<Answers>, InquireError> {
+fn ask(
+    tool: &Tool,
+    mut prompt: impl FnMut(&Question) -> Result<Option<String>, InquireError>,
+) -> Result<Option<Answers>, InquireError> {
     let mut answers = Answers::default();
     let mut at = 0;
     while let Some(question) = tool.questions.get(at) {
-        let mut prompt = Text::new(question.ask).with_help_message("enter continue, esc back");
-        if question.required {
-            prompt = prompt.with_validator(required!("Type an answer, or press esc to go back."));
-        }
-        match prompt.prompt_skippable()? {
+        match prompt(question)? {
             Some(answer) => {
                 answers.set(question.name, &answer);
                 at += 1;
@@ -83,6 +82,14 @@ fn ask(tool: &Tool) -> Result<Option<Answers>, InquireError> {
         }
     }
     Ok(Some(answers))
+}
+
+fn prompt(question: &Question) -> Result<Option<String>, InquireError> {
+    let mut prompt = Text::new(question.ask).with_help_message("enter continue, esc back");
+    if question.required {
+        prompt = prompt.with_validator(required!("Type an answer, or press esc to go back."));
+    }
+    prompt.prompt_skippable()
 }
 
 #[cfg(test)]
@@ -96,5 +103,62 @@ mod tests {
         assert!(matches("enc", row));
         assert!(matches("HASH encr", row));
         assert!(!matches("network", row));
+    }
+
+    const TOOL: Tool = Tool {
+        category: "test",
+        name: "test",
+        about: "Two questions",
+        questions: &[
+            Question::required("first", "First?"),
+            Question::optional("second", "Second?"),
+        ],
+        run: |_| Ok(()),
+    };
+
+    /// Answers the questions with `typed`, where `None` is esc. Also gives the order asked.
+    fn answer(typed: &[Option<&str>]) -> (Option<Answers>, Vec<&'static str>) {
+        let mut asked = Vec::new();
+        let mut typed = typed.iter();
+        let answers = ask(&TOOL, |question| {
+            asked.push(question.name);
+            Ok(typed.next().unwrap().map(String::from))
+        });
+        (answers.unwrap(), asked)
+    }
+
+    #[test]
+    fn asks_every_question_in_order() {
+        let (answers, asked) = answer(&[Some("a"), Some("")]);
+        let answers = answers.unwrap();
+        assert_eq!(asked, ["first", "second"]);
+        assert_eq!(answers.get("first"), Some("a"));
+        assert_eq!(answers.get("second"), None);
+    }
+
+    #[test]
+    fn esc_goes_back_one_question() {
+        let (answers, asked) = answer(&[Some("a"), None, Some("b"), Some("c")]);
+        let answers = answers.unwrap();
+        assert_eq!(asked, ["first", "second", "first", "second"]);
+        assert_eq!(answers.get("first"), Some("b"));
+        assert_eq!(answers.get("second"), Some("c"));
+    }
+
+    #[test]
+    fn esc_on_the_first_question_goes_to_the_list() {
+        assert!(answer(&[None]).0.is_none());
+    }
+
+    #[test]
+    fn ctrl_c_stops_the_questions() {
+        let stopped = ask(&TOOL, |_| Err(InquireError::OperationInterrupted));
+        assert!(matches!(stopped, Err(InquireError::OperationInterrupted)));
+    }
+
+    #[test]
+    fn a_row_shows_the_category_name_and_description() {
+        let row = Row(&TOOL).to_string();
+        assert_eq!(row, "test         test     Two questions");
     }
 }

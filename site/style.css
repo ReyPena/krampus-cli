@@ -1,0 +1,100 @@
+/* Pitch, oxblood, bone, ember and brass: the colors of the skull in the terminal. */
+:root {
+  --pitch: #000;
+  --oxblood: #240709;
+  --blood: #b3191e;
+  --bone: #ecdfc8;
+  --ember: #ff7a5c;
+  --brass: #d9a441;
+  color-scheme: dark;
+  scroll-padding-top: 1.5rem;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--oxblood);
+  color: var(--bone);
+  font: 400 1.25rem/1.5 Grenze, Georgia, serif;
+}
+
+a { color: var(--ember); text-underline-offset: 0.15em; }
+a:hover { color: var(--bone); }
+:focus-visible { outline: 2px solid var(--brass); outline-offset: 3px; }
+
+header {
+  display: grid;
+  grid-template-columns: auto minmax(0, 30rem);
+  gap: 2rem 4rem;
+  align-items: center;
+  justify-content: center;
+  padding: 3rem 1.5rem;
+  background: var(--pitch);
+}
+
+.goat {
+  margin: 0;
+  color: var(--blood);
+  font: 0.8125rem/1.15 ui-monospace, Menlo, Consolas, monospace;
+  user-select: none;
+}
+/* The one moment of motion: the eyes open. */
+.goat b { color: var(--ember); animation: wake 1.6s ease-in 0.4s backwards; }
+@keyframes wake {
+  0%, 40% { color: var(--pitch); }
+  55% { color: var(--ember); }
+  65% { color: var(--blood); }
+}
+
+h1, h2 { font-family: "Grenze Gotisch", Grenze, serif; font-weight: 500; line-height: 1; }
+h1 { margin: 0; font-size: clamp(4rem, 9vw, 6.5rem); }
+h2 { margin: 0 0 1rem; font-size: 2.75rem; }
+h3 { margin: 2rem 0 0; font-size: 1.375rem; font-weight: 600; }
+.lead { font-size: 1.4375rem; }
+
+.start {
+  display: inline-block;
+  margin-right: 1.25rem;
+  padding: 0.5rem 1.25rem;
+  background: var(--blood);
+  color: #fff;
+  font-weight: 600;
+  text-decoration: none;
+}
+.start:hover { background: var(--bone); color: var(--pitch); }
+.warning { margin-bottom: 0; color: var(--brass); font-size: 1.0625rem; }
+
+.book {
+  display: grid;
+  grid-template-columns: 15rem minmax(0, 42rem);
+  gap: 4rem;
+  justify-content: center;
+  padding: 4rem 1.5rem 6rem;
+}
+nav ul { position: sticky; top: 2rem; margin: 0; padding: 0; list-style: none; }
+nav a { display: block; padding: 0.3rem 0; color: var(--bone); text-decoration: none; }
+nav a:hover { color: var(--ember); text-decoration: underline; }
+section + section { margin-top: 4.5rem; }
+
+code, main pre { font-family: ui-monospace, Menlo, Consolas, monospace; }
+code { font-size: 0.8em; overflow-wrap: anywhere; }
+p code, li code, dt code { color: #ffc9a8; }
+main pre { margin: 1rem 0; padding: 1rem 1.25rem; overflow-x: auto; background: var(--pitch); line-height: 1.5; }
+pre code { font-size: 0.9375rem; overflow-wrap: normal; }
+dt { margin-top: 1rem; }
+dd { margin: 0; }
+li + li { margin-top: 0.4rem; }
+
+@media (max-width: 64rem) {
+  header { grid-template-columns: minmax(0, 36rem); }
+  .goat { font-size: min(0.8125rem, 2.35vw); justify-self: center; }
+}
+@media (max-width: 52rem) {
+  .book { grid-template-columns: minmax(0, 1fr); gap: 3rem; padding-top: 2.5rem; }
+  nav ul { position: static; }
+  nav a { padding: 0.55rem 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .goat b { animation: none; }
+}

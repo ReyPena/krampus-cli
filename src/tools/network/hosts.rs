@@ -40,12 +40,7 @@ fn run(_: &Answers) -> Result<(), String> {
     if table.is_empty() && cfg!(target_os = "macos") {
         return Err(super::BLOCKED_ON_MAC.into());
     }
-    let mut found: Vec<Device> = table
-        .into_iter()
-        .filter(|device| addresses.contains(&device.address))
-        .collect();
-    found.sort_by_key(|device| device.address);
-    found.dedup_by_key(|device| device.address);
+    let found = on_network(table, &addresses);
 
     println!("{:<16} this computer", own.ip);
     for device in &found {
@@ -53,6 +48,14 @@ fn run(_: &Answers) -> Result<(), String> {
     }
     println!("{} other devices", found.len());
     Ok(())
+}
+
+/// The devices with one of these addresses, in order and without repeats.
+fn on_network(mut table: Vec<Device>, addresses: &[Ipv4Addr]) -> Vec<Device> {
+    table.retain(|device| addresses.contains(&device.address));
+    table.sort_by_key(|device| device.address);
+    table.dedup_by_key(|device| device.address);
+    table
 }
 
 /// The private network used to reach the internet, or else the first one.
@@ -218,6 +221,23 @@ mod tests {
         assert_eq!(
             device("  Internet Address      Physical Address      Type"),
             None
+        );
+    }
+
+    #[test]
+    fn lists_devices_in_order_without_repeats_or_other_networks() {
+        let at = |address| found(address, "08:00:27:dd:ee:0f").unwrap();
+        let table = vec![
+            at([192, 168, 1, 10]),
+            at([192, 168, 1, 2]),
+            at([10, 0, 0, 1]),
+            at([192, 168, 1, 10]),
+            at([192, 168, 1, 255]),
+        ];
+        let addresses = addresses(Ipv4Addr::new(192, 168, 1, 20), 24);
+        assert_eq!(
+            on_network(table, &addresses),
+            [at([192, 168, 1, 2]), at([192, 168, 1, 10])]
         );
     }
 

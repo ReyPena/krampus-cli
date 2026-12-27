@@ -12,15 +12,52 @@ questions, read the result.
 
 Krampus is at an early stage. Four tools work today, and the rest are listed under [Plugins](#plugins).
 
-## Run it
+## Install
 
-Krampus works the same on Windows, macOS and Linux. You need
-[Rust](https://www.rust-lang.org/tools/install) 1.88 or newer.
+Krampus works the same on Windows, macOS and Linux. The commands below get the latest
+[release](https://github.com/ReyPena/krampus-cli/releases/latest).
+
+**macOS** (Apple and Intel)
 
 ```sh
-cargo install --git https://github.com/ReyPena/krampus-cli
-krampus
+curl -L https://github.com/ReyPena/krampus-cli/releases/latest/download/krampus-macos.tar.gz | tar xz krampus
+./krampus
 ```
+
+**Linux** (x86-64)
+
+```sh
+curl -L https://github.com/ReyPena/krampus-cli/releases/latest/download/krampus-linux.tar.gz | tar xz krampus
+./krampus
+```
+
+**Windows** (PowerShell)
+
+```powershell
+curl.exe -LO https://github.com/ReyPena/krampus-cli/releases/latest/download/krampus-windows.zip
+Expand-Archive krampus-windows.zip
+.\krampus-windows\krampus.exe
+```
+
+To run it from any folder, move `krampus` to a folder in your `PATH`, such as `/usr/local/bin`.
+
+The program is not signed. If you download it with a browser, macOS or Windows may block it the first
+time, so use the commands above or build it yourself.
+
+## Run it locally
+
+You need [Rust](https://www.rust-lang.org/tools/install) 1.88 or newer.
+
+```sh
+git clone https://github.com/ReyPena/krampus-cli
+cd krampus-cli
+cargo run                          # open the menu
+cargo run -- ports 127.0.0.1       # run one tool
+cargo test                         # run the tests
+cargo install --path .             # install it as "krampus"
+```
+
+## Use it
 
 In the menu, type to filter, move with the arrows, choose with enter, and go back with esc.
 
@@ -72,22 +109,8 @@ None of them needs root or an administrator.
 
 ## Add a plugin
 
-Plugins are built into the program. Each one is a single file in its category's folder, such as
-[`src/tools/encryption/hash.rs`](src/tools/encryption/hash.rs):
+Each plugin is one file: a name, some questions and a function. The menu, the command and its help are
+built from it. **[Read the guide](https://reypena.github.io/krampus-cli/)** to write your first one.
 
-```rust
-pub const TOOL: Tool = Tool {
-    category: "encryption",
-    name: "hash",
-    about: "Identify a hash and test it against a word list",
-    questions: &[
-        Question::required("hash", "Which hash?"),
-        Question::optional("wordlist", "Word list file? (empty to only identify it)"),
-    ],
-    run,
-};
-```
-
-Then add it to the list in [`src/tools/mod.rs`](src/tools/mod.rs). The menu, the command and its help are
-built from that. Run `cargo test` before you commit. GitHub runs the tests on Windows, macOS and Linux, so
-a plugin has to work on all three.
+Every plugin comes with tests. GitHub runs them on Windows, macOS and Linux for each change, and keeps a
+program for each system with the run, so any change can be tried before it is released.
