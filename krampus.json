@@ -1,0 +1,175 @@
+{
+  "modules": [
+    {
+      "about": "Look up the DNS records of a domain",
+      "category": "network",
+      "name": "dns",
+      "questions": [
+        {
+          "ask": "Which domain?",
+          "name": "domain",
+          "required": true
+        },
+        {
+          "ask": "Which DNS server? (an IP address, empty for this computer's own)",
+          "name": "server",
+          "required": false
+        }
+      ],
+      "version": "0.1.0",
+      "binaries": {
+        "linux-x86_64": {
+          "url": "https://github.com/ReyPena/krampus-cli/releases/download/modules-1/krampus-dns-linux-x86_64",
+          "sha256": "88c414673de90e8308033ed0f8a28efaa7cc3acf3d2164917277b2a0406b2ae0"
+        },
+        "macos-aarch64": {
+          "url": "https://github.com/ReyPena/krampus-cli/releases/download/modules-1/krampus-dns-macos-aarch64",
+          "sha256": "6ecb3a8b4f97fc4b042f9ff5bce20a8edfabbd522bd5db1609a80629200386da"
+        },
+        "macos-x86_64": {
+          "url": "https://github.com/ReyPena/krampus-cli/releases/download/modules-1/krampus-dns-macos-x86_64",
+          "sha256": "2add2dd1b73a94989a9de05ae22742322fe9aa1c2f5b926b538f03be6575e374"
+        }
+      }
+    },
+    {
+      "about": "Identify a hash and test it against a word list",
+      "category": "encryption",
+      "name": "hash",
+      "questions": [
+        {
+          "ask": "Which hash?",
+          "name": "hash",
+          "required": true
+        },
+        {
+          "ask": "Word list file? (empty to only identify it)",
+          "name": "wordlist",
+          "required": false
+        }
+      ],
+      "version": "0.1.0",
+      "binaries": {
+        "linux-x86_64": {
+          "url": "https://github.com/ReyPena/krampus-cli/releases/download/modules-1/krampus-hash-linux-x86_64",
+          "sha256": "4798d3739eb7e0ff25cc073febe74d6ce9a14bc4d832b72190bfee72e228373a"
+        },
+        "macos-aarch64": {
+          "url": "https://github.com/ReyPena/krampus-cli/releases/download/modules-1/krampus-hash-macos-aarch64",
+          "sha256": "0294d92324b459e357506e2d7fa74953406e74c1c569b8f81a1f04faf9fec369"
+        },
+        "macos-x86_64": {
+          "url": "https://github.com/ReyPena/krampus-cli/releases/download/modules-1/krampus-hash-macos-x86_64",
+          "sha256": "facc111650927b847016e09de5aa6478b04512f965c9a9af04db96c13dc8ca66"
+        }
+      }
+    },
+    {
+      "about": "Check a site's security headers",
+      "category": "web",
+      "name": "headers",
+      "questions": [
+        {
+          "ask": "Which site?",
+          "name": "site",
+          "required": true
+        }
+      ],
+      "version": "0.1.0",
+      "binaries": {
+        "linux-x86_64": {
+          "url": "https://github.com/ReyPena/krampus-cli/releases/download/modules-1/krampus-headers-linux-x86_64",
+          "sha256": "4487b4bf9392bd285336596ddd7f0465108249149277acde3940dd581e913817"
+        },
+        "macos-aarch64": {
+          "url": "https://github.com/ReyPena/krampus-cli/releases/download/modules-1/krampus-headers-macos-aarch64",
+          "sha256": "87fc0c7823afa948aec67a26c3c9043eeee01eac935862af2a71f179e1f14a8a"
+        },
+        "macos-x86_64": {
+          "url": "https://github.com/ReyPena/krampus-cli/releases/download/modules-1/krampus-headers-macos-x86_64",
+          "sha256": "bc9c375d0487a7e20e6671401bdb4a21722f1c19c53040c298e358798b014a86"
+        }
+      }
+    },
+    {
+      "about": "Find devices on your network",
+      "category": "network",
+      "name": "hosts",
+      "questions": [],
+      "version": "0.1.0",
+      "binaries": {
+        "linux-x86_64": {
+          "url": "https://github.com/ReyPena/krampus-cli/releases/download/modules-1/krampus-hosts-linux-x86_64",
+          "sha256": "cef5276e55874230d9b8f936c7e46be9e31727013facadc00e7aff372b3477be"
+        },
+        "macos-aarch64": {
+          "url": "https://github.com/ReyPena/krampus-cli/releases/download/modules-1/krampus-hosts-macos-aarch64",
+          "sha256": "1a9bf919c2c2479ad0a3b28093284a4fa18665fe123f48ab4317ce736f541436"
+        },
+        "macos-x86_64": {
+          "url": "https://github.com/ReyPena/krampus-cli/releases/download/modules-1/krampus-hosts-macos-x86_64",
+          "sha256": "5de240ad13527440adae709307885619cae92d6cd2e8b08603d85cd5ee05cd5d"
+        }
+      }
+    },
+    {
+      "about": "Encrypt or decrypt a file with a password",
+      "category": "encryption",
+      "name": "lock",
+      "questions": [
+        {
+          "ask": "Which file? (a locked one is unlocked)",
+          "name": "file",
+          "required": true
+        }
+      ],
+      "version": "0.1.0",
+      "binaries": {
+        "linux-x86_64": {
+          "url": "https://github.com/ReyPena/krampus-cli/releases/download/modules-1/krampus-lock-linux-x86_64",
+          "sha256": "62af9f5782cb5f9912b9c4a16c46daa390c84254793f89d0f3ccfd4438a54e65"
+        },
+        "macos-aarch64": {
+          "url": "https://github.com/ReyPena/krampus-cli/releases/download/modules-1/krampus-lock-macos-aarch64",
+          "sha256": "15650250db07ec4b8d6161448d7110addd2d6de68127bafc27538737f8cea6a3"
+        },
+        "macos-x86_64": {
+          "url": "https://github.com/ReyPena/krampus-cli/releases/download/modules-1/krampus-lock-macos-x86_64",
+          "sha256": "18cf9a063d86989e22baecb7d39490da7bad540ff71c5ef402ec25367b5a228f"
+        }
+      }
+    },
+    {
+      "about": "Find open ports on a machine",
+      "category": "network",
+      "name": "ports",
+      "questions": [
+        {
+          "ask": "Which address or name?",
+          "name": "address",
+          "required": true
+        },
+        {
+          "ask": "Which ports? (like 22,80,8000-8100, empty for common ones)",
+          "name": "ports",
+          "required": false
+        }
+      ],
+      "version": "0.1.0",
+      "binaries": {
+        "linux-x86_64": {
+          "url": "https://github.com/ReyPena/krampus-cli/releases/download/modules-1/krampus-ports-linux-x86_64",
+          "sha256": "6fe99a040667a81648849fccfd00dc5fe5938bb9725f759481e97ab8684269ff"
+        },
+        "macos-aarch64": {
+          "url": "https://github.com/ReyPena/krampus-cli/releases/download/modules-1/krampus-ports-macos-aarch64",
+          "sha256": "e435050883f4af4a61f5054a32b59cd8a027c0f494954ce3af9ef357a0fe340a"
+        },
+        "macos-x86_64": {
+          "url": "https://github.com/ReyPena/krampus-cli/releases/download/modules-1/krampus-ports-macos-x86_64",
+          "sha256": "bd2f97225493b83414e335f34e5b8c5bae7dabda10bf21f5c1cb1327a6d2022c"
+        }
+      }
+    }
+  ]
+}
