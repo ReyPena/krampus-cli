@@ -1,37 +1,78 @@
-mod modules;
+mod ask;
+mod goat;
+mod menu;
+mod tool;
+mod tools;
 
-use clap::Command;
-use modules::interactive_menu::init_interactive_menu;
-use terminal_size::{Height, Width, terminal_size};
+use std::process::ExitCode;
 
-fn main() {
-    let app = Command::new("Krampus")
-        .version("1.0.0")
-        .author("Rey")
-        .about("Utility extendable cli");
+use clap::{Arg, Command};
 
-    let matches = app
-        .subcommand(
-            Command::new("interactive")
-                .visible_alias("i")
-                .about("Run in interactive mode"),
-        )
-        // .arg(Arg::new("interactive")
-        // .long("interactive")
-        // .short('i')
-        // .help("Run in interactive mode"))
-        .get_matches();
+use tool::Answers;
 
-    let term_dimensions: (usize, usize) = match terminal_size() {
-        Some((Width(w), Height(h))) => (w.into(), h.into()),
-        None => (80, 20),
-    };
-
-    match matches.subcommand() {
-        Some(("interactive", _sub_matches)) => init_interactive_menu(term_dimensions),
-        _ => {
-            // No subcommand provided, display help or handle accordingly
-            println!("Please provide a subcommand. Use '--help' for usage information.");
+fn main() -> ExitCode {
+    let matches = command().get_matches();
+    let result = match matches.subcommand() {
+        None => menu::run(),
+        Some((name, given)) => {
+            let tool = tools::ALL
+                .iter()
+                .find(|tool| tool.name == name)
+                .expect("clap only accepts known tools");
+            let mut answers = Answers::default();
+            for question in tool.questions {
+                if let Some(value) = given.get_one::<String>(question.name) {
+                    answers.set(question.name, value);
+                }
+            }
+            (tool.run)(&answers)
         }
+    };
+    match result {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(problem) => {
+            eprintln!("{problem}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+/// The command line, built from the list of tools.
+fn command() -> Command {
+    Command::new("krampus")
+        .version(env!("CARGO_PKG_VERSION"))
+        .about("A small terminal toolbox for security testing. Run it alone to open the menu.")
+        .after_help(goat::WARNING)
+        .disable_help_subcommand(true)
+        .subcommand_value_name("TOOL")
+        .subcommand_help_heading("Tools")
+        .subcommands(tools::ALL.iter().map(|tool| {
+            Command::new(tool.name)
+                .about(tool.about)
+                .after_help(goat::WARNING)
+                .args(tool.questions.iter().map(|question| {
+                    Arg::new(question.name)
+                        .help(question.ask)
+                        .required(question.required)
+                }))
+        }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn command_line_is_valid() {
+        command().debug_assert();
+    }
+
+    #[test]
+    fn takes_the_answers_in_order() {
+        let matches = command().get_matches_from(["krampus", "hash", "abcd", "words.txt"]);
+        let (name, given) = matches.subcommand().unwrap();
+        assert_eq!(name, "hash");
+        assert_eq!(given.get_one::<String>("hash").unwrap(), "abcd");
+        assert_eq!(given.get_one::<String>("wordlist").unwrap(), "words.txt");
     }
 }
