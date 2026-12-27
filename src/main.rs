@@ -1,6 +1,7 @@
 mod ask;
 mod goat;
 mod menu;
+mod modules;
 mod tool;
 mod tools;
 
@@ -14,6 +15,7 @@ fn main() -> ExitCode {
     let matches = command().get_matches();
     let result = match matches.subcommand() {
         None => menu::run(),
+        Some((modules::COMMAND, given)) => modules::run(given),
         Some((name, given)) => {
             let tool = tools::ALL
                 .iter()
@@ -56,6 +58,7 @@ fn command() -> Command {
                         .required(question.required)
                 }))
         }))
+        .subcommand(modules::command())
 }
 
 #[cfg(test)]

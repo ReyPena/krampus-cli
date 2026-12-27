@@ -1,6 +1,6 @@
 # Krampus modules: prebuilt-binary plugins from a git index
 
-Status: draft, awaiting approval
+Status: approved, phase 1 built
 Date: 2026-12-27
 
 ## Intent and why
@@ -104,11 +104,18 @@ A **source** is a URL to a JSON manifest. The monorepo that holds the manifest
 also publishes the module binaries (e.g. as release assets); krampus only ever
 fetches the manifest URL and the asset URLs it names. No git client is required.
 
-Proposed manifest shape (builder may refine field names):
+The user gives the address of a GitHub or GitLab repo, and krampus reads
+`krampus.json` from the top of it. For any other place, the address of the file
+itself works. Addresses have to be https, except for a list on this computer, so
+authors can try their modules.
+
+The source's name comes from its address, never from the file, so a list cannot
+claim to be somebody else.
+
+The shape of `krampus.json`:
 
 ```json
 {
-  "source": "official",
   "modules": [
     {
       "name": "scan",
@@ -120,9 +127,9 @@ Proposed manifest shape (builder may refine field names):
       ],
       "needs_permission": false,
       "binaries": {
-        "x86_64-unknown-linux-musl": { "url": "https://.../krampus-scan-linux", "sha256": "..." },
-        "aarch64-apple-darwin":      { "url": "https://.../krampus-scan-macos", "sha256": "..." },
-        "x86_64-pc-windows-msvc":    { "url": "https://.../krampus-scan.exe",   "sha256": "..." }
+        "linux-x86_64":   { "url": "https://.../krampus-scan-linux", "sha256": "..." },
+        "macos-aarch64":  { "url": "https://.../krampus-scan-macos", "sha256": "..." },
+        "windows-x86_64": { "url": "https://.../krampus-scan.exe",   "sha256": "..." }
       }
     }
   ]
@@ -130,7 +137,7 @@ Proposed manifest shape (builder may refine field names):
 ```
 
 `questions` mirror the built-in `Question` type (name, ask, required). A
-`"password"` question type and the `needs_permission` flag let krampus reuse its
+`"password": true` on a question and the `needs_permission` flag let krampus reuse its
 existing secure-input and permission prompts, so a module never touches the TTY
 for secrets (see Running a module).
 
@@ -142,10 +149,8 @@ A per-user data dir (via the `dirs` crate), e.g.
 ```
 krampus/
   settings.json                # krampus's own update settings + when it last checked
-  sources.json                 # the list of added sources + per-source settings (auto-update on/off)
-  cache/<source>.json          # last-fetched manifest + when it was fetched
-  modules/<source>/<name>[.exe]# the installed binary
-  installed.json               # name -> {source, version, sha256, pinned?}
+  modules.json                 # the sources, and every installed module with its details
+  modules/krampus-<name>[.exe] # the installed programs
 ```
 
 ### The menu and navigation (keep it simple)
@@ -161,7 +166,7 @@ krampus/
 - When a newer krampus exists, one more entry appears: **"Update krampus"**, with
   the current and the new version. It is not there otherwise.
 - On the command line: `krampus <module-name> …` runs a module just like a
-  built-in; `krampus modules add|list|update|remove …` manages them; `krampus
+  built-in; `krampus modules add|list|install|remove …` manages them; `krampus
   update` updates krampus itself.
 
 Because `Tool` is entirely `&'static`, the menu/CLI gains a small **owned**
@@ -256,7 +261,7 @@ published without the "latest" mark.
 
 ### Auto-update of modules
 
-A per-source toggle, stored in `sources.json`, **off by default**. When on for a
+A per-source toggle, stored in `modules.json`, **off by default**. When on for a
 source, the background check downloads and installs newer versions of that
 source's modules (checksum-verified) instead of only reporting them. A pinned
 module is never auto-updated. The official source may default to a gentle
@@ -291,8 +296,9 @@ Unchanged and compiled in. The module system is additive. The official index may
 ### New dependency
 
 krampus has no HTTP client today. This needs one. Proposed: **`ureq`** with
-`rustls` — small, blocking (fits krampus's simple synchronous style), pure Rust,
-links statically, cross-platform. Plus **`dirs`** for the data dir and a JSON
+`rustls` — blocking (fits krampus's simple synchronous style), links statically,
+cross-platform. Its encryption is partly written in C, so building krampus needs a
+C compiler; running it does not. Plus **`dirs`** for the data dir and a JSON
 crate (**`serde`/`serde_json`**) for the manifest and state files.
 
 ### Authoring and docs

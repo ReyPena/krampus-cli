@@ -31,6 +31,10 @@ jobs:
           rustup update stable
           rustup default stable
           rustup target add ${{ matrix.targets }}
+      # Part of the encryption for downloads is written in C.
+      - name: Get the C compiler for a program that runs on any Linux
+        if: matrix.name == 'linux'
+        run: sudo apt-get update && sudo apt-get install -y musl-tools
       - uses: Swatinem/rust-cache@v2
         with:
           key: ${{ matrix.name }}

@@ -19,12 +19,16 @@ pub fn password(new: bool) -> Result<String, String> {
 pub fn permission(target: &str) -> Result<(), String> {
     let question =
         format!("{target} is not on a private network. Do you have permission to test it?");
-    let allowed = answer(Confirm::new(&question).with_default(false).prompt())?;
-    if allowed {
+    if yes(&question)? {
         Ok(())
     } else {
         Err("Nothing was tested.".into())
     }
+}
+
+/// Asks a question where enter means no.
+pub fn yes(question: &str) -> Result<bool, String> {
+    answer(Confirm::new(question).with_default(false).prompt())
 }
 
 fn answer<T>(result: Result<T, InquireError>) -> Result<T, String> {
