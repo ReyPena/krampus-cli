@@ -14,8 +14,9 @@ Krampus is at an early stage. Four tools work today, and the rest are listed und
 
 ## Install
 
-Krampus works the same on Windows, macOS and Linux. The commands below get the latest
-[release](https://github.com/ReyPena/krampus-cli/releases/latest).
+A ready-made program is published for macOS and Linux. The commands below get the latest
+[release](https://github.com/ReyPena/krampus-cli/releases/latest). On Windows, krampus runs too, but
+there is no ready-made download yet, so [build it from source](#run-it-locally).
 
 **macOS** (Apple and Intel)
 
@@ -31,17 +32,9 @@ curl -L https://github.com/ReyPena/krampus-cli/releases/latest/download/krampus-
 ./krampus
 ```
 
-**Windows** (PowerShell)
-
-```powershell
-curl.exe -LO https://github.com/ReyPena/krampus-cli/releases/latest/download/krampus-windows.zip
-Expand-Archive krampus-windows.zip
-.\krampus-windows\krampus.exe
-```
-
 To run it from any folder, move `krampus` to a folder in your `PATH`, such as `/usr/local/bin`.
 
-The program is not signed. If you download it with a browser, macOS or Windows may block it the first
+The program is not signed. If you download it with a browser, macOS may block it the first
 time, so use the commands above or build it yourself.
 
 ## Run it locally
@@ -124,5 +117,5 @@ None of them needs root or an administrator.
 Each plugin is one file: a name, some questions and a function. The menu, the command and its help are
 built from it. **[Read the guide](https://reypena.github.io/krampus-cli/)** to write your first one.
 
-Every plugin comes with tests. GitHub runs them on Windows, macOS and Linux for each change, and keeps a
+Every plugin comes with tests. GitHub runs them on macOS and Linux for each change, and keeps a
 program for each system with the run, so any change can be tried before it is released.

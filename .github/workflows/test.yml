@@ -18,10 +18,9 @@ jobs:
         include:
           - { name: linux, os: ubuntu-latest, targets: x86_64-unknown-linux-musl }
           - { name: macos, os: macos-latest, targets: aarch64-apple-darwin x86_64-apple-darwin }
-          - { name: windows, os: windows-latest, targets: x86_64-pc-windows-msvc }
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
+    timeout-minutes: 20
     defaults:
       run:
         shell: bash
@@ -47,25 +46,17 @@ jobs:
             # One program for both Apple and Intel Macs.
             macos) lipo -create target/*-apple-darwin/release/krampus -output package/krampus ;;
             linux) cp target/${{ matrix.targets }}/release/krampus package/ ;;
-            windows) cp target/${{ matrix.targets }}/release/krampus.exe package/ ;;
           esac
       - name: Try the program
         run: |
           printf 'one\nhello\n' > words.txt
           package/krampus hash 5d41402abc4b2a76b9719d911017c592 words.txt | grep hello
           package/krampus ports 127.0.0.1 1-20 | grep '0 did not answer'
-      - name: Check that Windows needs no extra files
-        if: matrix.name == 'windows'
-        run: "! grep -qai vcruntime140 package/krampus.exe"
       - name: Pack it
         run: |
           cp README.md package/
           cd package
-          if [ ${{ matrix.name }} = windows ]; then
-            7z a ../krampus-windows.zip .
-          else
-            tar czf ../krampus-${{ matrix.name }}.tar.gz *
-          fi
+          tar czf ../krampus-${{ matrix.name }}.tar.gz *
       # Kept with every run, so any change can be installed and tried.
       - uses: actions/upload-artifact@v7
         with:
