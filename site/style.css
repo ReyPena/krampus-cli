@@ -23,6 +23,9 @@ a { color: var(--ember); text-underline-offset: 0.15em; }
 a:hover { color: var(--bone); }
 :focus-visible { outline: 2px solid var(--brass); outline-offset: 3px; }
 
+.pages { display: flex; flex-wrap: wrap; gap: 0 2rem; justify-content: center; padding: 0.75rem 1.5rem; background: var(--pitch); }
+.pages a[aria-current] { color: var(--ember); text-decoration: underline; }
+
 header {
   display: grid;
   grid-template-columns: auto minmax(0, 30rem);
@@ -32,6 +35,10 @@ header {
   padding: 3rem 1.5rem;
   background: var(--pitch);
 }
+
+.plain { grid-template-columns: minmax(0, 61rem); padding: 1.5rem 1.5rem 2.5rem; }
+.plain h1 { font-size: clamp(3rem, 7vw, 4.5rem); }
+.plain .lead { margin-bottom: 0; }
 
 .goat {
   margin: 0;
@@ -72,7 +79,7 @@ h3 { margin: 2rem 0 0; font-size: 1.375rem; font-weight: 600; }
   justify-content: center;
   padding: 4rem 1.5rem 6rem;
 }
-nav ul { position: sticky; top: 2rem; margin: 0; padding: 0; list-style: none; }
+.book nav ul { position: sticky; top: 2rem; margin: 0; padding: 0; list-style: none; }
 nav a { display: block; padding: 0.3rem 0; color: var(--bone); text-decoration: none; }
 nav a:hover { color: var(--ember); text-decoration: underline; }
 section + section { margin-top: 4.5rem; }
@@ -82,17 +89,20 @@ code { font-size: 0.8em; overflow-wrap: anywhere; }
 p code, li code, dt code { color: #ffc9a8; }
 main pre { margin: 1rem 0; padding: 1rem 1.25rem; overflow-x: auto; background: var(--pitch); line-height: 1.5; }
 pre code { font-size: 0.9375rem; overflow-wrap: normal; }
+figure { margin: 1.5rem 0; }
+figure img { display: block; width: 100%; height: auto; }
+figcaption { margin-top: 0.5rem; color: var(--brass); font-size: 1.0625rem; }
 dt { margin-top: 1rem; }
 dd { margin: 0; }
 li + li { margin-top: 0.4rem; }
 
 @media (max-width: 64rem) {
-  header { grid-template-columns: minmax(0, 36rem); }
+  header:not(.plain) { grid-template-columns: minmax(0, 36rem); }
   .goat { font-size: min(0.8125rem, 2.35vw); justify-self: center; }
 }
 @media (max-width: 52rem) {
   .book { grid-template-columns: minmax(0, 1fr); gap: 3rem; padding-top: 2.5rem; }
-  nav ul { position: static; }
+  .book nav ul { position: static; }
   nav a { padding: 0.55rem 0; }
 }
 @media (prefers-reduced-motion: reduce) {

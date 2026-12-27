@@ -8,6 +8,8 @@ use semver::Version;
 use serde::{Deserialize, Serialize};
 use ureq::http::Uri;
 
+use crate::fetch::is_local;
+
 /// The file krampus looks for at the top of a repo.
 const FILE: &str = "krampus.json";
 
@@ -15,6 +17,9 @@ const FILE: &str = "krampus.json";
 pub struct Source {
     pub name: String,
     pub url: String,
+    /// Its modules are updated without asking.
+    #[serde(default)]
+    pub auto_update: bool,
 }
 
 #[derive(Debug, Deserialize)]
@@ -72,6 +77,7 @@ impl Source {
             return Ok(Self {
                 name: format!("{host}{}/{path}", port.unwrap_or_default()),
                 url,
+                auto_update: false,
             });
         }
 
@@ -81,10 +87,12 @@ impl Source {
             "github.com" if is_repo => Ok(Self {
                 name: repo.to_string(),
                 url: format!("https://raw.githubusercontent.com/{repo}/HEAD/{FILE}"),
+                auto_update: false,
             }),
             "gitlab.com" if is_repo => Ok(Self {
                 name: format!("gitlab.com/{repo}"),
                 url: format!("https://gitlab.com/{repo}/-/raw/HEAD/{FILE}"),
+                auto_update: false,
             }),
             _ => Err(format!(
                 "{typed} is not a GitHub or GitLab repo. For any other place, give the address of its {FILE} file."
@@ -172,14 +180,6 @@ fn check_url(url: &str, local: bool) -> Result<(), String> {
             "{url} is not safe to use. It has to start with https://"
         ))
     }
-}
-
-pub fn is_local(url: &str) -> bool {
-    let Ok(uri) = url.parse::<Uri>() else {
-        return false;
-    };
-    uri.scheme_str() == Some("http")
-        && matches!(uri.host(), Some("127.0.0.1" | "localhost" | "[::1]"))
 }
 
 fn not_an_address(typed: &str) -> String {

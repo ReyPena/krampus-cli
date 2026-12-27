@@ -1,6 +1,6 @@
 # Krampus modules: prebuilt-binary plugins from a git index
 
-Status: approved, phases 1 and 2 built
+Status: approved, phases 1 to 3 built
 Date: 2026-12-27
 
 ## Intent and why
@@ -148,7 +148,8 @@ A per-user data dir (via the `dirs` crate), e.g.
 
 ```
 krampus/
-  settings.json                # krampus's own update settings + when it last checked
+  settings.json                # whether to check, and krampus's own auto-update
+  updates.json                 # when the last check was, and what it found
   modules.json                 # the sources, and every installed module with its details
   modules/krampus-<name>[.exe] # the installed programs
 ```
@@ -233,9 +234,11 @@ are installed. The order is strict:
    As each check returns, the `N modules behind` count ticks up; the menu stays
    fully usable the whole time. The worker keeps going while the user works, and
    quitting krampus never waits for it.
-- The last check is cached; krampus re-checks a source at most every N hours
-  (default proposed: 24) unless the user forces it from Manage modules, so most
-  launches do no network at all.
+- The last check is cached, and there is one check a day at most, so most launches
+  do no network at all. Changing an update setting makes the next start check again,
+  and `krampus modules update` asks the sources right away.
+- The count is on a line above the menu. The worker writes to that line itself,
+  because the menu only redraws when a key is pressed.
 - No network, or a source unreachable → no error in the user's face; the menu
   works, and Manage modules notes which module or source could not be reached.
 

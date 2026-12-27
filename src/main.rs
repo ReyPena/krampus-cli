@@ -1,11 +1,14 @@
 mod ask;
 mod entries;
+mod fetch;
 mod goat;
 mod manage;
 mod menu;
 mod modules;
+mod store;
 mod tool;
 mod tools;
+mod updates;
 
 use std::process::ExitCode;
 
@@ -26,6 +29,7 @@ fn main() -> ExitCode {
     let result = match matches.subcommand() {
         None => menu::run(),
         Some((modules::COMMAND, given)) => modules::run(given),
+        Some(("update", _)) => updates::update_krampus(),
         Some((name, given)) => {
             let entry = entries
                 .iter()
@@ -69,6 +73,7 @@ fn command(entries: &[Entry]) -> Command {
                 }))
         }))
         .subcommand(modules::command())
+        .subcommand(Command::new("update").about("Get the newest krampus"))
 }
 
 #[cfg(test)]

@@ -9,8 +9,9 @@ use std::process::{Command, ExitStatus, Stdio};
 
 use serde_json::json;
 
-use super::{Installed, Store};
+use super::Installed;
 use crate::ask;
+use crate::store::Store;
 use crate::tool::Answers;
 
 pub fn start(installed: &Installed, answers: &Answers) -> Result<(), String> {

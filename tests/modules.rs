@@ -1,14 +1,12 @@
 //! Adds, installs and removes modules with the real program, from a server on this computer.
 
-use std::collections::HashMap;
-use std::io::{BufRead, BufReader, Write};
-use std::net::TcpListener;
+mod server;
+
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
-use std::sync::{Arc, Mutex};
-use std::thread;
 
 use serde_json::{Value, json};
+use server::Server;
 use sha2::{Digest, Sha256};
 
 const PROGRAM: &[u8] = b"#!/bin/sh\ntouch it-ran\n";
@@ -16,46 +14,19 @@ const PROGRAM: &[u8] = b"#!/bin/sh\ntouch it-ran\n";
 /// A user with an empty krampus folder, and a server with the files of a source.
 struct Test {
     home: PathBuf,
-    address: String,
-    files: Arc<Mutex<HashMap<String, Vec<u8>>>>,
+    server: Server,
 }
 
 impl Test {
     fn new(name: &str) -> Self {
         let home = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("modules-{name}"));
         let _ = std::fs::remove_dir_all(&home);
-        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-        let address = format!("http://{}", listener.local_addr().unwrap());
-        let files: Arc<Mutex<HashMap<String, Vec<u8>>>> = Arc::default();
-        let served = files.clone();
-        thread::spawn(move || {
-            for stream in listener.incoming() {
-                let mut stream = stream.unwrap();
-                let mut lines = BufReader::new(stream.try_clone().unwrap()).lines();
-                let first = lines.next().unwrap().unwrap();
-                while lines.next().is_some_and(|line| !line.unwrap().is_empty()) {}
-                let path = first.split(' ').nth(1).unwrap();
-                let (status, body) = match served.lock().unwrap().get(path) {
-                    Some(body) => ("200 OK", body.clone()),
-                    None => ("404 Not Found", Vec::new()),
-                };
-                let size = body.len();
-                let head = format!(
-                    "HTTP/1.1 {status}\r\nContent-Length: {size}\r\nConnection: close\r\n\r\n"
-                );
-                let _ = stream.write_all(head.as_bytes());
-                let _ = stream.write_all(&body);
-            }
-        });
-        Self {
-            home,
-            address,
-            files,
-        }
+        let server = Server::new();
+        Self { home, server }
     }
 
     fn serve(&self, path: &str, body: impl Into<Vec<u8>>) {
-        self.files.lock().unwrap().insert(path.into(), body.into());
+        self.server.serve(path, body);
     }
 
     fn module(&self, name: &str, version: &str) -> Value {
@@ -70,7 +41,7 @@ impl Test {
             .collect();
         json!({
             "name": name, "category": "test", "about": "Does a test", "version": version,
-            "binaries": { system: { "url": format!("{}/program", self.address), "sha256": sha256 } }
+            "binaries": { system: { "url": format!("{}/program", self.server.address), "sha256": sha256 } }
         })
     }
 
@@ -78,7 +49,7 @@ impl Test {
     fn add(&self, path: &str, modules: Value) {
         self.serve("/program", PROGRAM);
         self.serve(path, json!({ "modules": modules }).to_string());
-        let added = self.run(&["add", &format!("{}{path}", self.address), "--yes"]);
+        let added = self.run(&["add", &format!("{}{path}", self.server.address), "--yes"]);
         assert!(added.0, "{}", added.1);
     }
 
@@ -125,7 +96,10 @@ impl Test {
     }
 
     fn source(&self, path: &str) -> String {
-        format!("{}{path}", self.address.trim_start_matches("http://"))
+        format!(
+            "{}{path}",
+            self.server.address.trim_start_matches("http://")
+        )
     }
 }
 
@@ -171,7 +145,7 @@ fn adds_installs_and_removes() {
 fn a_source_needs_a_yes() {
     let test = Test::new("trust");
     test.serve("/krampus.json", json!({ "modules": [] }).to_string());
-    let address = format!("{}/krampus.json", test.address);
+    let address = format!("{}/krampus.json", test.server.address);
     // Nobody can say yes here.
     test.fails(&["add", &address], "not reviewed");
     assert!(!test.home.exists());
@@ -185,10 +159,7 @@ fn a_wrong_checksum_installs_nothing_and_keeps_the_old_one() {
     test.add("/krampus.json", json!([test.module("scan", "0.1.0")]));
     test.serve("/program", "something else");
     test.fails(&["install", "scan"], "does not match its checksum");
-    let left = std::fs::read_dir(test.home.join("modules"))
-        .unwrap()
-        .count();
-    assert_eq!(left, 0);
+    assert!(!test.home.join("modules").exists());
 
     test.serve("/program", PROGRAM);
     test.works(&["install", "scan"], "Installed");
@@ -255,7 +226,7 @@ fn refuses_what_cannot_be_installed() {
 #[test]
 fn explains_broken_and_missing_lists() {
     let test = Test::new("broken");
-    let address = format!("{}/krampus.json", test.address);
+    let address = format!("{}/krampus.json", test.server.address);
     test.fails(&["add", &address, "--yes"], "There is nothing at");
     test.serve("/krampus.json", "<html>");
     test.fails(&["add", &address, "--yes"], "is broken");
@@ -269,7 +240,7 @@ fn a_source_that_is_gone_still_shows_what_is_installed() {
     let test = Test::new("gone");
     test.add("/krampus.json", json!([test.module("scan", "0.1.0")]));
     test.works(&["install", "scan"], "Installed");
-    test.files.lock().unwrap().clear();
+    test.server.clear();
     test.works(&["list"], "There is nothing at");
     test.works(&["list"], "Does a test");
     test.works(&["remove", "scan"], "Removed");
@@ -389,4 +360,72 @@ fn a_damaged_file_does_not_stop_the_built_in_tools() {
     );
     let (ok, text) = test.krampus(&["scan"]);
     assert!(!ok && text.contains("is damaged"), "{text}");
+}
+
+/// Offers other versions of the modules that are already added.
+fn publish(test: &Test, modules: Value) {
+    test.serve("/krampus.json", json!({ "modules": modules }).to_string());
+}
+
+#[test]
+fn updates_one_module_or_all_of_them() {
+    let test = Test::new("update");
+    let modules = |version| {
+        let names = ["one", "two", "three"];
+        json!(names.map(|name| test.module(name, version)))
+    };
+    test.add("/krampus.json", modules("0.1.0"));
+    test.works(&["install", "one"], "Installed");
+    test.works(&["install", "two"], "Installed");
+    test.works(&["update"], "nothing to update");
+    test.fails(&["update", "three"], "not installed");
+
+    publish(&test, modules("0.2.0"));
+    test.works(&["update", "one"], "Updated one 0.1.0 to 0.2.0");
+    let (ok, text) = test.run(&["update"]);
+    assert!(
+        ok && text.contains("Updated two") && !text.contains("three"),
+        "{text}"
+    );
+    test.works(&["update"], "nothing to update");
+
+    publish(&test, modules("0.1.0"));
+    test.works(&["update"], "nothing to update");
+}
+
+#[test]
+fn a_pinned_module_stays() {
+    let test = Test::new("pin");
+    test.add("/krampus.json", json!([test.module("scan", "0.1.0")]));
+    test.fails(&["pin", "scan"], "not installed");
+    test.works(&["install", "scan"], "Installed");
+    test.works(&["pin", "scan"], "stays at 0.1.0");
+    publish(&test, json!([test.module("scan", "0.2.0")]));
+    test.works(&["update"], "nothing to update");
+    test.fails(&["update", "scan"], "is pinned at 0.1.0");
+    test.fails(&["install", "scan"], "is pinned at 0.1.0");
+    test.works(&["list"], "0.1.0 pinned");
+    test.works(&["unpin", "scan"], "can be updated");
+    test.works(&["update"], "Updated scan 0.1.0 to 0.2.0");
+}
+
+#[test]
+fn a_failed_update_keeps_the_old_one_and_does_the_others() {
+    let test = Test::new("update-fails");
+    let modules = |version| json!([test.module("bad", version), test.module("good", version)]);
+    test.add("/krampus.json", modules("0.1.0"));
+    test.works(&["install", "bad"], "Installed");
+    test.works(&["install", "good"], "Installed");
+    let mut newer = modules("0.2.0");
+    let system = format!("{}-{}", std::env::consts::OS, std::env::consts::ARCH);
+    newer[0]["binaries"][system]["sha256"] = json!("a".repeat(64));
+    publish(&test, newer);
+    let (ok, text) = test.run(&["update"]);
+    assert!(!ok && text.contains("Updated good"), "{text}");
+    assert!(
+        text.contains("bad was not updated") && text.contains("checksum"),
+        "{text}"
+    );
+    assert_eq!(std::fs::read(test.program("bad")).unwrap(), PROGRAM);
+    test.works(&["list"], "0.1.0 installed");
 }

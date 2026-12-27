@@ -1,12 +1,15 @@
 //! The list of tools and the questions they ask.
 
 use std::fmt;
+use std::io::{IsTerminal, stdin};
 
 use inquire::{InquireError, Select, Text, required};
+use semver::Version;
 
 use crate::entries::{self, Entry};
 use crate::modules::Question;
 use crate::tool::Answers;
+use crate::updates::{self, status};
 use crate::{goat, manage};
 
 enum Row<'a> {
@@ -17,7 +20,10 @@ enum Row<'a> {
     },
     Manage {
         installed: usize,
+        behind: usize,
     },
+    /// Only there when there is a newer krampus.
+    Update(Version),
 }
 
 impl fmt::Display for Row<'_> {
@@ -32,17 +38,24 @@ impl fmt::Display for Row<'_> {
                 } = entry;
                 write!(f, "{category:<12} {name:<width$} {about}")
             }
-            Self::Manage { installed: 0 } => {
+            Self::Manage { installed: 0, .. } => {
                 write!(
                     f,
                     "Manage modules        Add more tools, nothing installed yet"
                 )
             }
-            Self::Manage { installed } => {
+            Self::Manage { installed, behind } => {
                 write!(
                     f,
                     "Manage modules        Add or remove tools, {installed} installed"
-                )
+                )?;
+                match behind {
+                    0 => Ok(()),
+                    behind => write!(f, ", {behind} behind"),
+                }
+            }
+            Self::Update(version) => {
+                write!(f, "Update krampus        Get version {version}")
             }
         }
     }
@@ -51,6 +64,9 @@ impl fmt::Display for Row<'_> {
 /// Runs until the user leaves the list with esc, or presses ctrl-c anywhere.
 pub fn run() -> Result<(), String> {
     let rows = goat::show();
+    if stdin().is_terminal() {
+        updates::start();
+    }
     match browse(rows) {
         Ok(()) | Err(InquireError::OperationInterrupted) => Ok(()),
         Err(InquireError::NotTTY) => {
@@ -66,21 +82,34 @@ fn browse(mut page: usize) -> Result<(), InquireError> {
         if let Some(problem) = problem {
             println!("{problem}\n");
         }
-        let picked = Select::new("Pick a tool", rows(&entries))
+        let mut rows = rows(&entries, updates::modules_behind());
+        rows.extend(updates::newer_krampus().map(Row::Update));
+        updates::refresh();
+        status::open();
+        let picked = Select::new("Pick a tool", rows)
             .with_page_size(page)
             .with_scorer(&|typed, _, row, _| matches(typed, row).then_some(0))
             .with_formatter(&|row| match row.value {
                 Row::Tool { entry, .. } => entry.name.clone(),
                 Row::Manage { .. } => "Manage modules".into(),
+                Row::Update(_) => "Update krampus".into(),
             })
             .with_help_message("type to filter, up/down move, enter choose, esc quit")
-            .prompt_skippable()?;
+            .prompt_skippable();
+        status::close();
         // The goat has moved up by the next time, so there is more room.
         page = page.max(10);
-        let entry = match picked {
+        let entry = match picked? {
             None => return Ok(()),
             Some(Row::Manage { .. }) => {
                 manage::run()?;
+                continue;
+            }
+            Some(Row::Update(_)) => {
+                println!();
+                if let Err(problem) = updates::update_krampus() {
+                    println!("{problem}");
+                }
                 continue;
             }
             Some(Row::Tool { entry, .. }) => entry,
@@ -90,19 +119,18 @@ fn browse(mut page: usize) -> Result<(), InquireError> {
             if let Err(problem) = entry.run(&answers) {
                 println!("{problem}");
             }
-            println!();
         }
     }
 }
 
-fn rows(entries: &[Entry]) -> Vec<Row<'_>> {
+fn rows(entries: &[Entry], behind: usize) -> Vec<Row<'_>> {
     let longest = entries.iter().map(|entry| entry.name.len()).max();
     let width = longest.unwrap_or(0).max(8);
     let installed = entries.iter().filter(|entry| entry.is_module()).count();
     entries
         .iter()
         .map(|entry| Row::Tool { entry, width })
-        .chain([Row::Manage { installed }])
+        .chain([Row::Manage { installed, behind }])
         .collect()
 }
 
@@ -229,7 +257,7 @@ mod tests {
         let mut long = Entry::from(&TOOL);
         long.name = "a-long-name".into();
         let entries = [Entry::from(&TOOL), long];
-        let rows: Vec<String> = rows(&entries).iter().map(Row::to_string).collect();
+        let rows: Vec<String> = rows(&entries, 0).iter().map(Row::to_string).collect();
         assert_eq!(
             rows,
             [

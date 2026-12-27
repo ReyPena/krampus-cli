@@ -3,10 +3,10 @@
 //! A source is a list of modules somewhere on the internet. Installing a module downloads its
 //! program and checks it. Adding, listing and installing never run it.
 
-mod fetch;
 mod manifest;
 mod start;
 
+use std::collections::HashMap;
 use std::fmt;
 use std::fs;
 use std::io::ErrorKind;
@@ -16,13 +16,16 @@ use clap::{Arg, ArgAction, ArgMatches, Command};
 use semver::Version;
 use serde::{Deserialize, Serialize};
 
-use crate::{ask, goat, tools};
+use crate::store::Store;
+use crate::{ask, fetch, goat, tools, updates};
 pub use manifest::Question;
-use manifest::{Module, Source, this_system};
+pub use manifest::Source;
+use manifest::{Module, this_system};
 pub use start::start;
 
 /// The command that manages modules, so no module can have this name.
 pub const COMMAND: &str = "modules";
+const STATE: &str = "modules.json";
 const RESERVED: [&str; 3] = [COMMAND, "update", "help"];
 
 const NO_SOURCES: &str = "No sources yet. Add one with: krampus modules add <address>";
@@ -39,6 +42,9 @@ pub struct Installed {
     /// The name of the source it came from.
     source: String,
     pub module: Module,
+    /// Stays at this version until it is unpinned.
+    #[serde(default)]
+    pub pinned: bool,
 }
 
 /// A module that can be installed or updated.
@@ -98,6 +104,15 @@ pub fn command() -> Command {
                         .value_name("SOURCE")
                         .help("Which source, when more than one has this module"),
                 ),
+            Command::new("update")
+                .about("Update every module, or one")
+                .arg(Arg::new("name").help("The module to update")),
+            Command::new("pin")
+                .about("Keep a module at the version it has")
+                .arg(name().help("The module to keep")),
+            Command::new("unpin")
+                .about("Let a module be updated again")
+                .arg(name().help("The module to let go")),
             Command::new("remove")
                 .about("Remove a module or a source")
                 .arg(name().help("The module or source to remove")),
@@ -115,6 +130,9 @@ pub fn run(given: &ArgMatches) -> Result<(), String> {
         }
         "list" => list(),
         "install" => install(text("name").unwrap(), text("from")),
+        "update" => update(text("name")),
+        "pin" => pin(text("name").unwrap(), true),
+        "unpin" => pin(text("name").unwrap(), false),
         "remove" => remove(text("name").unwrap()),
         _ => unreachable!("clap only accepts known commands"),
     }
@@ -122,27 +140,29 @@ pub fn run(given: &ArgMatches) -> Result<(), String> {
 
 /// The installed modules, without asking any source.
 pub fn installed() -> Result<Vec<Installed>, String> {
-    Ok(Store::open()?.load()?.installed)
+    installed_in(&Store::open()?)
 }
 
-/// The names of the sources and of the installed modules.
-pub fn names() -> Result<(Vec<String>, Vec<String>), String> {
-    let state = Store::open()?.load()?;
-    let sources = state.sources.into_iter().map(|source| source.name);
-    let installed = state.installed.into_iter().map(|m| m.module.name);
-    Ok((sources.collect(), installed.collect()))
+pub fn installed_in(store: &Store) -> Result<Vec<Installed>, String> {
+    Ok(store.state()?.installed)
+}
+
+pub fn sources() -> Result<Vec<Source>, String> {
+    Ok(Store::open()?.state()?.sources)
 }
 
 /// What can be installed or updated here, and the sources that could not be read.
 pub fn offers() -> Result<(Vec<Offer>, Vec<String>), String> {
-    let state = Store::open()?.load()?;
+    let state = Store::open()?.state()?;
     let (found, problems) = search(&state, None);
     let new = found.into_iter().filter(|(source, module)| {
         let installed = state.installed(&module.name);
         module.binary().is_some()
             && !is_reserved(&module.name)
             && installed.is_none_or(|installed| {
-                installed.source == *source && installed.module.version < module.version
+                installed.source == *source
+                    && !installed.pinned
+                    && installed.module.version < module.version
             })
     });
     let offers = new.map(|(source, module)| Offer {
@@ -165,7 +185,7 @@ fn search(state: &State, from: Option<&str>) -> (Vec<(String, Module)>, Vec<Stri
         if from.is_some_and(|from| !source.name.eq_ignore_ascii_case(from)) {
             continue;
         }
-        match fetch::list(&source.url).and_then(|text| source.read(&text)) {
+        match fetch::text(&source.url).and_then(|text| source.read(&text)) {
             Ok(modules) => {
                 found.extend(modules.into_iter().map(|m| (source.name.clone(), m)));
             }
@@ -181,14 +201,14 @@ fn is_reserved(name: &str) -> bool {
 
 pub fn add(address: &str, trusted: bool) -> Result<(), String> {
     let store = Store::open()?;
-    let mut state = store.load()?;
+    let state = store.state()?;
     let source = Source::new(address)?;
     if state.source(&source.name).is_some() {
         return Err(format!("{} is already added.", source.name));
     }
-    let modules = source.read(&fetch::list(&source.url)?)?;
+    let modules = source.read(&fetch::text(&source.url)?)?;
     anstream::eprintln!(
-        "\x1b[33mModules from {} are not reviewed, and can do anything you can on this computer.\x1b[0m",
+        "\x1b[33mModules from {} are not reviewed.\nThey can do anything you can on this computer.\x1b[0m",
         source.name
     );
     if !trusted && !ask::yes("Do you trust this source?")? {
@@ -196,13 +216,17 @@ pub fn add(address: &str, trusted: bool) -> Result<(), String> {
     }
     println!("Added {}", source.name);
     show(&modules, &state, &source.name);
-    state.sources.push(source);
-    store.save(&state)
+    store.change(STATE, |state: &mut State| {
+        if state.source(&source.name).is_none() {
+            state.sources.push(source);
+        }
+        Ok(())
+    })
 }
 
 fn list() -> Result<(), String> {
     let store = Store::open()?;
-    let state = store.load()?;
+    let state = store.state()?;
     if state.sources.is_empty() {
         println!("{NO_SOURCES}");
     }
@@ -211,7 +235,7 @@ fn list() -> Result<(), String> {
             println!();
         }
         println!("{}", source.name);
-        match fetch::list(&source.url).and_then(|text| source.read(&text)) {
+        match fetch::text(&source.url).and_then(|text| source.read(&text)) {
             Ok(modules) => show(&modules, &state, &source.name),
             Err(problem) => {
                 println!("  {problem}");
@@ -236,8 +260,14 @@ fn row(module: &Module, state: &State, source: &str) -> String {
         .filter(|installed| installed.source == source);
     let status = match installed {
         Some(installed) if module.version > installed.module.version => {
-            format!("{} installed", installed.module.version)
+            let pinned = if installed.pinned {
+                "pinned"
+            } else {
+                "installed"
+            };
+            format!("{} {pinned}", installed.module.version)
         }
+        Some(installed) if installed.pinned => "pinned".into(),
         Some(_) => "installed".into(),
         None if module.binary().is_none() => format!("not for {}", this_system()),
         None => String::new(),
@@ -256,7 +286,7 @@ fn row(module: &Module, state: &State, source: &str) -> String {
 
 pub fn install(name: &str, from: Option<&str>) -> Result<(), String> {
     let store = Store::open()?;
-    let mut state = store.load()?;
+    let state = store.state()?;
     if state.sources.is_empty() {
         return Err(NO_SOURCES.into());
     }
@@ -291,47 +321,213 @@ pub fn install(name: &str, from: Option<&str>) -> Result<(), String> {
                 old.source
             ));
         }
+        if old.pinned && old.module.version != module.version {
+            return Err(is_pinned(name, old));
+        }
         if old.module.version >= module.version && store.is_intact(old) {
             println!("{name} {} is already installed.", old.module.version);
             return Ok(());
         }
     }
+    println!("Downloading {name} {} from {source}", module.version);
+    put(&store, &source, &module, false)?;
+    println!("Installed {name}. Its checksum matches.");
+    Ok(())
+}
+
+/// Downloads a module and puts it in place. An update only replaces what is still wanted.
+fn put(store: &Store, source: &str, module: &Module, is_update: bool) -> Result<(), String> {
+    let name = &module.name;
     let Some(binary) = module.binary() else {
         return Err(format!("{name} has no program for {}.", this_system()));
     };
-    fs::create_dir_all(store.programs()).map_err(|error| store.cannot_write(error))?;
-    println!("Downloading {name} {} from {source}", module.version);
-    fetch::program(binary, &store.program(name))?;
-    println!("Installed {name}. Its checksum matches.");
-    state.installed.retain(|other| other.module.name != name);
-    state.installed.push(Installed { source, module });
-    store.save(&state)
+    let program = fetch::checked(&binary.url, &binary.sha256)?;
+    store.change(STATE, |state: &mut State| {
+        let old = state.installed(name);
+        // It may have been removed, pinned or replaced during the download.
+        let wanted = match old {
+            Some(old) => old.source == source && (!is_update || !old.pinned),
+            None => !is_update,
+        };
+        if !wanted {
+            return Err(format!("{name} was changed in the meantime. Try again."));
+        }
+        let pinned = old.is_some_and(|old| old.pinned);
+        fs::create_dir_all(store.programs()).map_err(|error| store.cannot_write(error))?;
+        fetch::put_program(&store.program(name), &program, |_| Ok(()))?;
+        let new = Installed {
+            source: source.to_string(),
+            module: module.clone(),
+            pinned,
+        };
+        match state.installed.iter_mut().find(|m| m.module.name == *name) {
+            Some(old) => *old = new,
+            None => state.installed.push(new),
+        }
+        Ok(())
+    })
+}
+
+/// The lists that were read already, so a source is asked once for all of its modules.
+#[derive(Default)]
+pub struct Lists(HashMap<String, Result<Vec<Module>, String>>);
+
+/// A newer version of an installed module.
+pub struct Newer {
+    pub module: Module,
+    source: String,
+    /// The user wants modules of this source to be updated without asking.
+    pub auto_update: bool,
+}
+
+impl Newer {
+    pub fn install(&self, store: &Store) -> Result<(), String> {
+        put(store, &self.source, &self.module, true)
+    }
+}
+
+/// Asks the source of a module for a newer version. A pinned module has none.
+pub fn newer(
+    store: &Store,
+    installed: &Installed,
+    lists: &mut Lists,
+) -> Result<Option<Newer>, String> {
+    if installed.pinned {
+        return Ok(None);
+    }
+    let name = &installed.module.name;
+    let state = store.state()?;
+    let source = state
+        .source(&installed.source)
+        .ok_or_else(|| format!("{name} has no source any more."))?;
+    let list = lists
+        .0
+        .entry(source.name.clone())
+        .or_insert_with(|| fetch::text(&source.url).and_then(|text| source.read(&text)));
+    let modules = list.as_ref().map_err(String::clone)?;
+    let newer = modules.iter().find(|module| {
+        module.name == *name
+            && module.version > installed.module.version
+            && module.binary().is_some()
+    });
+    Ok(newer.map(|module| Newer {
+        module: module.clone(),
+        source: source.name.clone(),
+        auto_update: source.auto_update,
+    }))
+}
+
+/// Updates one module, or all of them. One that fails does not stop the others.
+pub fn update(name: Option<&str>) -> Result<(), String> {
+    let store = Store::open()?;
+    let state = store.state()?;
+    if let Some(name) = name {
+        match state.installed(name) {
+            None => return Err(format!("{name} is not installed.")),
+            Some(module) if module.pinned => return Err(is_pinned(name, module)),
+            Some(_) => {}
+        }
+    }
+    let mut lists = Lists::default();
+    let mut problems = Vec::new();
+    let mut updated = 0;
+    for old in &state.installed {
+        let this = &old.module.name;
+        if name.is_some_and(|name| name != this) {
+            continue;
+        }
+        let result = newer(&store, old, &mut lists).and_then(|newer| {
+            let Some(newer) = newer else { return Ok(()) };
+            println!("Downloading {this} {}", newer.module.version);
+            newer.install(&store)?;
+            println!(
+                "Updated {this} {} to {}",
+                old.module.version, newer.module.version
+            );
+            updated += 1;
+            Ok(())
+        });
+        if let Err(problem) = result {
+            problems.push(format!("{this} was not updated. {problem}"));
+        }
+    }
+    if !problems.is_empty() {
+        return Err(problems.join("\n"));
+    }
+    if updated == 0 {
+        println!("There is nothing to update.");
+    }
+    Ok(())
+}
+
+pub fn pin(name: &str, pinned: bool) -> Result<(), String> {
+    let store = Store::open()?;
+    let not_installed = || format!("{name} is not installed.");
+    store.state()?.installed(name).ok_or_else(not_installed)?;
+    let version = store.change(STATE, |state: &mut State| {
+        let mut installed = state.installed.iter_mut();
+        let module = installed
+            .find(|m| m.module.name == name)
+            .ok_or_else(not_installed)?;
+        module.pinned = pinned;
+        Ok(module.module.version.clone())
+    })?;
+    if pinned {
+        println!("{name} stays at {version}");
+    } else {
+        println!("{name} can be updated again");
+        updates::check_again(&store)?;
+    }
+    Ok(())
+}
+
+fn is_pinned(name: &str, module: &Installed) -> String {
+    format!(
+        "{name} is pinned at {}. Let it go with: krampus modules unpin {name}",
+        module.module.version
+    )
+}
+
+/// Turns updating without asking on or off for the modules of one source.
+pub fn auto_update(store: &Store, source: &str, on: bool) -> Result<(), String> {
+    store.change(STATE, |state: &mut State| {
+        for other in &mut state.sources {
+            if other.name == source {
+                other.auto_update = on;
+            }
+        }
+        Ok(())
+    })?;
+    updates::check_again(store)
 }
 
 pub fn remove(name: &str) -> Result<(), String> {
     let store = Store::open()?;
-    let mut state = store.load()?;
-    if state.installed(name).is_some() {
-        match fs::remove_file(store.program(name)) {
-            Err(error) if error.kind() != ErrorKind::NotFound => {
-                return Err(format!("Cannot remove {name}: {error}"));
-            }
-            _ => state.installed.retain(|other| other.module.name != name),
-        }
-    } else if let Some(source) = state.source(name).map(|source| source.name.clone()) {
-        let used = state.installed.iter().filter(|m| m.source == source);
-        let used: Vec<_> = used.map(|m| m.module.name.as_str()).collect();
-        if !used.is_empty() {
-            return Err(format!(
-                "Remove the modules from {source} first: {}",
-                used.join(", ")
-            ));
-        }
-        state.sources.retain(|other| other.name != source);
-    } else {
+    let state = store.state()?;
+    if state.installed(name).is_none() && state.source(name).is_none() {
         return Err(format!("There is no module or source called {name}."));
     }
-    store.save(&state)?;
+    store.change(STATE, |state: &mut State| {
+        if state.installed(name).is_some() {
+            match fs::remove_file(store.program(name)) {
+                Err(error) if error.kind() != ErrorKind::NotFound => {
+                    return Err(format!("Cannot remove {name}: {error}"));
+                }
+                _ => state.installed.retain(|other| other.module.name != name),
+            }
+        } else if let Some(source) = state.source(name).map(|source| source.name.clone()) {
+            let used = state.installed.iter().filter(|m| m.source == source);
+            let used: Vec<_> = used.map(|m| m.module.name.as_str()).collect();
+            if !used.is_empty() {
+                return Err(format!(
+                    "Remove the modules from {source} first: {}",
+                    used.join(", ")
+                ));
+            }
+            state.sources.retain(|other| other.name != source);
+        }
+        Ok(())
+    })?;
     println!("Removed {name}");
     Ok(())
 }
@@ -349,21 +545,9 @@ impl State {
     }
 }
 
-/// The folder where krampus keeps modules. It is made when something is first saved.
-struct Store(PathBuf);
-
 impl Store {
-    fn open() -> Result<Self, String> {
-        std::env::var_os("KRAMPUS_HOME")
-            .filter(|folder| !folder.is_empty())
-            .map(PathBuf::from)
-            .or_else(|| dirs::data_local_dir().map(|folder| folder.join("krampus")))
-            .map(Self)
-            .ok_or_else(|| "Cannot find your home folder. Set KRAMPUS_HOME to a folder.".into())
-    }
-
-    fn file(&self) -> PathBuf {
-        self.0.join("modules.json")
+    fn state(&self) -> Result<State, String> {
+        self.load(STATE)
     }
 
     fn programs(&self) -> PathBuf {
@@ -376,38 +560,10 @@ impl Store {
     }
 
     /// Whether the program is still the one that was installed.
-    fn is_intact(&self, installed: &Installed) -> bool {
+    pub fn is_intact(&self, installed: &Installed) -> bool {
         let program = self.program(&installed.module.name);
         let binary = installed.module.binary();
-        binary.is_some_and(|binary| fetch::is_intact(binary, &program))
-    }
-
-    fn load(&self) -> Result<State, String> {
-        let file = self.file();
-        let text = match fs::read_to_string(&file) {
-            Err(error) if error.kind() == ErrorKind::NotFound => return Ok(State::default()),
-            result => result.map_err(|error| format!("Cannot read {}: {error}", file.display()))?,
-        };
-        serde_json::from_str(&text).map_err(|error| {
-            format!(
-                "{} is damaged ({error}). Fix it, or delete it to start over.",
-                file.display()
-            )
-        })
-    }
-
-    /// Writes a new file and swaps it in, so a crash cannot leave half of one.
-    fn save(&self, state: &State) -> Result<(), String> {
-        let text = serde_json::to_string_pretty(state).map_err(|error| error.to_string())?;
-        let new = self.file().with_extension("new");
-        fs::create_dir_all(&self.0)
-            .and_then(|()| fs::write(&new, text))
-            .and_then(|()| fs::rename(&new, self.file()))
-            .map_err(|error| self.cannot_write(error))
-    }
-
-    fn cannot_write(&self, error: std::io::Error) -> String {
-        format!("Cannot write to {}: {error}", self.0.display())
+        binary.is_some_and(|binary| fetch::is_intact(&program, &binary.sha256))
     }
 }
 

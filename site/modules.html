@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Krampus: the plugin system</title>
+<meta name="description" content="Add tools to krampus from a git repo, and share your own.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32'/%3E%3Ccircle cx='10' cy='16' r='4' fill='%23ff5a3c'/%3E%3Ccircle cx='22' cy='16' r='4' fill='%23ff5a3c'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Grenze+Gotisch:wght@500&amp;family=Grenze:ital,wght@0,400;0,600;1,400&amp;display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<nav class="pages" aria-label="Pages"><a href="index.html">Quick start</a><a href="modules.html" aria-current=page>Plugin system</a><a href="write.html">Write a built-in plugin</a><a href="https://github.com/ReyPena/krampus-cli">Source</a></nav>
+<header class="plain">
+<div>
+<h1>Plugin system</h1>
+<p class="lead">Add tools to krampus from a git repo, keep them up to date, and share your own.</p>
+</div>
+</header>
+<div class="book">
+<nav aria-label="On this page"><ul><li><a href="#kinds">Two kinds of plugins</a></li><li><a href="#add">Add a module</a></li><li><a href="#trust">Trust</a></li><li><a href="#update">Update, pin and remove</a></li><li><a href="#make">Make your own module</a></li><li><a href="#questions">Ask questions</a></li><li><a href="#share">Share it</a></li></ul></nav>
+<main><section id="kinds"><h2>Two kinds of plugins</h2><dl><dt>Built in</dt><dd>Part of krampus itself, written in Rust. Always there, also offline. <a href="write.html">Write one</a> and send it to the project.</dd><dt>Modules</dt><dd>Programs of their own, in any language, that you add from a repo while krampus is installed. The rest of this page is about these.</dd></dl><p>In the menu, both look and work the same.</p></section>
+<section id="add"><h2>Add a module</h2><p>First add the source, which is the repo that offers the modules. Then install the ones you want.</p><pre tabindex="0"><code>krampus modules add github.com/someone/their-tools
+krampus modules install &lt;name&gt;</code></pre><figure><a href="screenshots/module.png"><img src="screenshots/module.png" width="748" height="288" loading="lazy" alt="Adding a source, confirming that it is trusted, installing the module random, and running it."></a><figcaption>Adding a source, then installing and running its <code>random</code> module.</figcaption></figure><p>The menu does the same under Manage modules.</p><figure><a href="screenshots/manage.png"><img src="screenshots/manage.png" width="748" height="180" loading="lazy" alt="Manage modules: install a module, remove a module, add a source, remove a source, update settings."></a><figcaption>Manage modules shows only what you can do now.</figcaption></figure></section>
+<section id="trust"><h2>Trust</h2><p>A module can do anything you can on your computer, and nobody reviews other people's sources. Add only sources you trust.</p><ul><li>Looking at a source never runs anything from it.</li><li>Every download has to match the checksum in the list, and is checked again each time before it runs.</li><li>A checksum catches a broken or changed download. It cannot help when somebody takes over the repo itself.</li></ul></section>
+<section id="update"><h2>Update, pin and remove</h2><figure><a href="screenshots/update.png"><img src="screenshots/update.png" width="748" height="162" loading="lazy" alt="krampus modules update brings random from 0.1.0 to 0.2.0."></a><figcaption>Updating every module, and listing them.</figcaption></figure><dl><dt><code>krampus modules update [name]</code></dt><dd>Updates one module, or all of them. When one fails, its old version stays.</dd><dt><code>krampus modules pin &lt;name&gt;</code></dt><dd>Keeps a module at the version it has. <code>unpin</code> lets it go.</dd><dt><code>krampus modules remove &lt;name&gt;</code></dt><dd>Removes a module or a source.</dd></dl><p>To update the modules of a source without being asked, turn that on for the source under Update settings.</p></section>
+<section id="make"><h2>Make your own module</h2><p>A module is a program, and a list that says where to find it. This one makes a random key.</p><h3>Write the program</h3><p>Save it as <code>random.sh</code>. A script works on macOS and Linux. A compiled program works too.</p><pre tabindex="0"><code>#!/bin/sh
+# Prints 32 random bytes as text.
+head -c 32 /dev/urandom | od -An -v -tx1 | tr -d " \n"
+echo</code></pre><h3>Get its checksum</h3><pre tabindex="0"><code>shasum -a 256 random.sh</code></pre><h3>Write the list</h3><p>Save this as <code>krampus.json</code>, with your checksum in it:</p><pre tabindex="0"><code>{
+  "modules": [
+    {
+      "name": "random",
+      "category": "encryption",
+      "about": "Make a random key",
+      "version": "0.1.0",
+      "binaries": {
+        "macos-aarch64": {
+          "url": "http://127.0.0.1:8000/random.sh",
+          "sha256": "your checksum"
+        }
+      }
+    }
+  ]
+}</code></pre><p>Give every system its own entry: <code>macos-aarch64</code> for Apple Macs, <code>macos-x86_64</code> for Intel Macs, <code>linux-x86_64</code> or <code>windows-x86_64</code>.</p><h3>Try it</h3><p>Start a small web server in that folder. Any will do, such as the one that comes with Python:</p><pre tabindex="0"><code>python3 -m http.server 8000 --bind 127.0.0.1</code></pre><p>Then, in another terminal:</p><pre tabindex="0"><code>krampus modules add http://127.0.0.1:8000/krampus.json
+krampus modules install random
+krampus random</code></pre></section>
+<section id="questions"><h2>Ask questions</h2><p>Add <code>questions</code> to the module, and krampus asks them. Required ones come first.</p><pre tabindex="0"><code>"questions": [
+  { "name": "file", "ask": "Which file?", "required": true },
+  { "name": "key", "ask": "Password?", "required": true, "password": true },
+  { "name": "limit", "ask": "How many lines? (empty for all)" }
+],
+"needs_permission": true</code></pre><p>The program gets the answers as JSON on its standard input. Questions that were left empty are not in it.</p><pre tabindex="0"><code>{"answers":{"file":"notes.txt","key":"secret"}}</code></pre><ul><li>Print the result. Krampus shows it as it is.</li><li>End with code 0 when all went well, and any other code when not.</li><li>A <code>password</code> is typed without being shown, and never ends up on the command line.</li><li><code>needs_permission</code> asks if the user may test the target. Use it for everything that touches other machines.</li></ul></section>
+<section id="share"><h2>Share it</h2><ol><li>Put the program in a release of your GitHub or GitLab repo.</li><li>Change the <code>url</code> to that download. It has to start with <code>https</code>.</li><li>Put <code>krampus.json</code> at the top of the repo. One list can have many modules.</li></ol><p>People add it with the address of the repo. For a new version, publish the new program at a new address, then change <code>version</code>, <code>url</code> and <code>sha256</code> together.</p><p>Krampus is for legal use. Modules should help people test what they own or have permission to test.</p></section></main>
+</div>
+</body>
+</html>

@@ -28,7 +28,7 @@ pub fn show() -> usize {
         println!("{}", paint(&center(goat, width)));
     }
     println!("\x1b[1m{}\x1b[0m", center("K R A M P U S", width));
-    println!("\x1b[33m{}\x1b[0m\n", center(WARNING, width));
+    println!("\x1b[33m{}\x1b[0m", center(WARNING, width));
     let taken = goat.map_or(0, |goat| goat.lines().count()) + AROUND_ROWS;
     height.saturating_sub(taken).clamp(5, 15)
 }

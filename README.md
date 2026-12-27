@@ -12,6 +12,8 @@ questions, read the result.
 
 Krampus is at an early stage. Four tools work today, and the rest are listed under [Plugins](#plugins).
 
+**[Quick start with screenshots](https://reypena.github.io/krampus-cli/)**
+
 ## Install
 
 A ready-made program is published for macOS and Linux. The commands below get the latest
@@ -39,7 +41,7 @@ time, so use the commands above or build it yourself.
 
 ## Run it locally
 
-You need [Rust](https://www.rust-lang.org/tools/install) 1.88 or newer.
+You need [Rust](https://www.rust-lang.org/tools/install) 1.89 or newer.
 
 ```sh
 git clone https://github.com/ReyPena/krampus-cli
@@ -87,6 +89,19 @@ None of them needs root or an administrator.
   the files. It never overwrites or deletes a file, so the original stays until you remove it. There is
   no way to recover a forgotten password.
 
+## Updates
+
+While the menu is open, krampus asks GitHub once a day if there is a newer version, and sends nothing about
+you. A newer one shows up in the menu, and you decide when to get it:
+
+```sh
+krampus update
+```
+
+The download is checked and tried before it replaces the old program. In the menu, under Manage modules and
+then Update settings, you can turn on updating without asking, or turn the check off. `KRAMPUS_NO_CHECK=1`
+turns it off too.
+
 ## Plugins
 
 | Category | Plugin | What it does | Status |
@@ -115,7 +130,10 @@ None of them needs root or an administrator.
 ## Add a plugin
 
 Each plugin is one file: a name, some questions and a function. The menu, the command and its help are
-built from it. **[Read the guide](https://reypena.github.io/krampus-cli/)** to write your first one.
+built from it. **[Read the guide](https://reypena.github.io/krampus-cli/write.html)** to write your first one.
+
+You can also keep tools in a repo of your own, and add them to krampus with its address. See
+**[the plugin system](https://reypena.github.io/krampus-cli/modules.html)**.
 
 Every plugin comes with tests. GitHub runs them on macOS and Linux for each change, and keeps a
 program for each system with the run, so any change can be tried before it is released.
