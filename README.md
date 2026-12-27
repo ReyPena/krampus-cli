@@ -89,6 +89,21 @@ None of them needs root or an administrator.
   the files. It never overwrites or deletes a file, so the original stays until you remove it. There is
   no way to recover a forgotten password.
 
+## Use it with an AI
+
+[`skills/krampus/SKILL.md`](skills/krampus/SKILL.md) teaches an AI agent how to use krampus. Codex, Copilot CLI and
+Gemini CLI read skills from `~/.agents/skills`:
+
+```sh
+mkdir -p ~/.agents/skills/krampus
+curl -L https://raw.githubusercontent.com/ReyPena/krampus-cli/main/skills/krampus/SKILL.md -o ~/.agents/skills/krampus/SKILL.md
+```
+
+For Claude Code, use `~/.claude/skills` instead. With any other AI, give it the text of that file.
+
+The AI can run what is safe on its own. Permission to test a public address and passwords stay with you: krampus
+asks for them in your terminal.
+
 ## Updates
 
 While the menu is open, krampus asks GitHub once a day if there is a newer version, and sends nothing about

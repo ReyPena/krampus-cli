@@ -35,6 +35,20 @@ mod tests {
         }
     }
 
+    /// `skills/krampus/SKILL.md` tells an AI what there is.
+    #[test]
+    fn the_skill_knows_every_official_module() {
+        let skill = include_str!("../skills/krampus/SKILL.md");
+        let modules = concat!(env!("CARGO_MANIFEST_DIR"), "/modules");
+        for module in std::fs::read_dir(modules).unwrap() {
+            let module = module.unwrap();
+            if module.path().join("Cargo.toml").exists() {
+                let command = format!("`krampus {}", module.file_name().display());
+                assert!(skill.contains(&command), "{command}");
+            }
+        }
+    }
+
     #[test]
     fn required_questions_come_first() {
         for tool in ALL {
