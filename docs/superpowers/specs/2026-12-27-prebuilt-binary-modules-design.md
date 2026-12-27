@@ -37,6 +37,9 @@ binary — Rust has no stable way to do that safely, and no mainstream tool does
 - **Great out of the box.** On first open the four built-in tools work with zero
   setup, no network, and no configuration. Modules are an invitation, never a
   requirement, and getting the official ones is one step.
+- **Krampus keeps itself current.** It watches for the latest release of the CLI,
+  says when there is a newer one, and can download that program and replace
+  itself in one step.
 
 ## Non-goals
 
@@ -56,6 +59,7 @@ binary — Rust has no stable way to do that safely, and no mainstream tool does
 - Treating a manifest's contents as instructions (a manifest that "asks" to add
   another source, run something, or trust a key must be ignored — it is data).
 - A download that runs without a checksum match.
+- An update that leaves the user without a working krampus.
 
 ## Approaches considered
 
@@ -137,6 +141,7 @@ A per-user data dir (via the `dirs` crate), e.g.
 
 ```
 krampus/
+  settings.json                # krampus's own update settings + when it last checked
   sources.json                 # the list of added sources + per-source settings (auto-update on/off)
   cache/<source>.json          # last-fetched manifest + when it was fetched
   modules/<source>/<name>[.exe]# the installed binary
@@ -153,8 +158,11 @@ krampus/
   - **Installed** — list modules, their version, and "update available".
   - **Update** — update all, or one; pin/unpin a module to a version.
   - **Sources** — list, toggle auto-update per source, remove.
+- When a newer krampus exists, one more entry appears: **"Update krampus"**, with
+  the current and the new version. It is not there otherwise.
 - On the command line: `krampus <module-name> …` runs a module just like a
-  built-in; `krampus modules add|list|update|remove …` manages them.
+  built-in; `krampus modules add|list|update|remove …` manages them; `krampus
+  update` updates krampus itself.
 
 Because `Tool` is entirely `&'static`, the menu/CLI gains a small **owned**
 entry type that both a built-in `Tool` and an installed module map into, so the
@@ -163,16 +171,18 @@ execs the subprocess.
 
 ### First run and empty states
 
-krampus must feel good the moment it is unzipped — no setup, no network.
+krampus must feel good the moment it is unzipped: no setup, and nothing that
+needs a network to work.
 
 - **Works immediately.** On first open the goat and warning show as always, and
   the menu lists the four built-in tools. They run with zero configuration and
   no network. The module system never stands between a new user and the tools.
-- **No cost on open.** The data dir and state files are created lazily, the
-  first time the user adds a source or installs a module — not on startup. A
-  fresh install touches no disk beyond reading, and no network.
-- **Nothing to check yet.** With no modules installed, the background status
-  check has nothing to do and does not run, so first open never spins or waits.
+- **No cost on open.** The menu is drawn before krampus touches the network or
+  writes a file. Module folders are created the first time the user adds a source
+  or installs a module.
+- **Almost nothing to check yet.** With no modules installed, the background
+  check only asks for the latest krampus version: one small request, after the
+  menu is on screen. If it fails, first open looks exactly the same.
 - **A gentle nudge, not a wall.** "Manage modules" carries a one-line hint on
   first run (e.g. "Add more tools — nothing installed yet"). The main list is
   never cluttered with setup prompts.
@@ -206,19 +216,45 @@ are installed. The order is strict:
 1. **krampus starts and draws the menu immediately**, built only from local
    cached state. Startup does no network and is instant regardless of how many
    modules are installed.
-2. **Then** a background worker checks module status **one module at a time, in
+2. **Then** a background worker checks for a newer krampus, and after that checks
+   module status **one module at a time, in
    sequence** — load the module's current state, verify it against its source,
    move to the next. Walking them one by one (never all at once) keeps the work
    light and steady even with many modules, and never spikes the network or CPU.
    As each check returns, the `N modules behind` count ticks up; the menu stays
-   fully usable the whole time, and the work stops the moment the user acts.
+   fully usable the whole time. The worker keeps going while the user works, and
+   quitting krampus never waits for it.
 - The last check is cached; krampus re-checks a source at most every N hours
   (default proposed: 24) unless the user forces it from Manage modules, so most
   launches do no network at all.
 - No network, or a source unreachable → no error in the user's face; the menu
   works, and Manage modules notes which module or source could not be reached.
 
-### Auto-update
+### Updating krampus itself
+
+- **Watch.** The background worker asks GitHub for the latest `krampus-cli`
+  release, at most once a day, and compares its version with the running one.
+  The request carries nothing about the user or the computer.
+- **Tell.** A newer version shows one line, e.g. `krampus 0.3.0 is available`, and
+  the "Update krampus" entry.
+- **Update.** Download the program for this system, check it against the
+  release's `SHA256SUMS`, run the new one with `--version` to prove it starts,
+  then swap it into place. If any step fails, the old program stays and krampus
+  says why. The new version is used from the next start.
+- **Your choice.** Auto-update for krampus is its own toggle, off by default. The
+  check itself can also be turned off, for networks where a tool must not make
+  requests of its own.
+- **When it cannot replace itself**, it says what to do instead: no permission to
+  write to its folder, a copy built or installed with cargo, or a system with no
+  ready-made program. Windows is in that last group today, because releases only
+  have macOS and Linux programs, so there krampus links to the release.
+- **Never backwards.** Only a higher version counts as an update.
+
+Official modules must not take over the "latest release" of the repo, because the
+watcher and the README's download commands both use it. Module releases are
+published without the "latest" mark.
+
+### Auto-update of modules
 
 A per-source toggle, stored in `sources.json`, **off by default**. When on for a
 source, the background check downloads and installs newer versions of that
@@ -234,7 +270,10 @@ module is never auto-updated. The official source may default to a gentle
   partial file is removed.
 - **Pinning.** A module can be pinned to a version/sha and is then never moved by
   update or auto-update.
-- **Off-by-default auto-update**, per source.
+- **Off-by-default auto-update**, per source and for krampus itself.
+- **What a checksum proves.** It catches a broken or swapped download. It does not
+  help if the repo itself is taken over, since the checksums live there too.
+  Signed releases would, and are a possible later step.
 - **A visible warning** when adding a non-official source and in Manage modules:
   third-party modules are not reviewed and run with your privileges. This mirrors
   the goat warning already in the tool.
@@ -278,10 +317,10 @@ changing what gets built:
   `ureq` + `rustls`).
 - The owned menu-entry type that unifies built-ins and modules.
 
+Decided by the user: official modules live in this repo, `krampus-cli`.
+
 Open for the user (would change what gets built):
 
-- **The official source URL / repo.** Where does the official index live — a new
-  `krampus-modules` repo, or a manifest published from `krampus-cli` releases?
 - **First real module.** A concrete first module to prove the path end to end
   (a simple one, e.g. a `wifi scan` or an `encoding` tool). Needed before the
   system is worth shipping.
@@ -293,9 +332,10 @@ Open for the user (would change what gets built):
    path handling.
 2. Menu integration: unified entry type, modules in the list, Manage modules
    sub-menu, run-a-module subprocess contract. Tests for the contract and menu.
-3. Update check, the "behind" indicator, pinning, the auto-update toggle. Tests
-   for version comparison and the toggle.
-4. The official index repo + one real module end to end; docs-site "publish a
+3. The background worker: the krampus version watcher and self-update, the module
+   "behind" indicator, pinning, the auto-update toggles. Tests for version
+   comparison, the toggles, and an update that fails halfway.
+4. The official index in this repo + one real module end to end; docs-site "publish a
    module" section.
 
 Each phase ships tested, matching the project's rule that every feature has
