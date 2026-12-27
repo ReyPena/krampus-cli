@@ -21,7 +21,7 @@ jobs:
           - { name: windows, os: windows-latest, targets: x86_64-pc-windows-msvc }
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+    timeout-minutes: 30
     defaults:
       run:
         shell: bash
@@ -32,6 +32,9 @@ jobs:
           rustup update stable
           rustup default stable
           rustup target add ${{ matrix.targets }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.name }}
       - run: cargo fmt --check
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo test --locked
