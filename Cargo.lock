@@ -879,6 +879,7 @@ name = "krampus"
 version = "0.2.0"
 dependencies = [
  "age",
+ "anstream",
  "clap",
  "if-addrs",
  "inquire",

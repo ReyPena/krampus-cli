@@ -56,7 +56,10 @@ impl Answers {
     /// The answer as a file path. The shell does not expand `~/` for text typed in the menu.
     pub fn path(&self, name: &str) -> Option<PathBuf> {
         let text = self.get(name)?;
-        match (text.strip_prefix("~/"), std::env::home_dir()) {
+        let in_home = text
+            .strip_prefix('~')
+            .and_then(|rest| rest.strip_prefix(std::path::is_separator));
+        match (in_home, std::env::home_dir()) {
             (Some(rest), Some(home)) => Some(home.join(rest)),
             _ => Some(PathBuf::from(text)),
         }

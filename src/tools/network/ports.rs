@@ -25,7 +25,8 @@ pub const TOOL: Tool = Tool {
     run,
 };
 
-const TIMEOUT: Duration = Duration::from_secs(1);
+/// Windows tries a closed port again for about two seconds before it says so.
+const TIMEOUT: Duration = Duration::from_secs(if cfg!(windows) { 3 } else { 1 });
 /// Below the 256 files a program may have open on a Mac.
 const AT_ONCE: usize = 100;
 

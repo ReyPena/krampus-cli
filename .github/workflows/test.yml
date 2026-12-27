@@ -1,0 +1,43 @@
+name: Test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup update stable && rustup default stable
+      - run: cargo fmt --check
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo test --locked
+      - run: cargo build --locked --release
+      - name: Try the tools
+        run: |
+          printf 'one\nhello\n' > words.txt
+          target/release/krampus hash 5d41402abc4b2a76b9719d911017c592 words.txt | grep hello
+          target/release/krampus ports 127.0.0.1 1-20 | grep '0 did not answer'
+      # The program, kept with the run so it can be downloaded and tried.
+      - uses: actions/upload-artifact@v7
+        with:
+          name: krampus-${{ runner.os }}-${{ runner.arch }}
+          path: |
+            target/release/krampus
+            target/release/krampus.exe
+          if-no-files-found: error
+          retention-days: 30

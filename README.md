@@ -14,7 +14,8 @@ Krampus is at an early stage. Four tools work today, and the rest are listed und
 
 ## Run it
 
-You need [Rust](https://www.rust-lang.org/tools/install) 1.88 or newer, on macOS or Linux.
+Krampus works the same on Windows, macOS and Linux. You need
+[Rust](https://www.rust-lang.org/tools/install) 1.88 or newer.
 
 ```sh
 cargo install --git https://github.com/ReyPena/krampus-cli
@@ -35,7 +36,7 @@ krampus lock notes.txt.age                 # makes notes.txt again
 krampus ports --help
 ```
 
-None of them needs root.
+None of them needs root or an administrator.
 
 - **ports** asks if you have permission before it tests anything outside a private network.
 - **hosts** looks at your own network, up to 254 addresses. On a Mac, a terminal other than Apple's
@@ -88,4 +89,5 @@ pub const TOOL: Tool = Tool {
 ```
 
 Then add it to the list in [`src/tools/mod.rs`](src/tools/mod.rs). The menu, the command and its help are
-built from that. Run `cargo test` before you commit.
+built from that. Run `cargo test` before you commit. GitHub runs the tests on Windows, macOS and Linux, so
+a plugin has to work on all three.

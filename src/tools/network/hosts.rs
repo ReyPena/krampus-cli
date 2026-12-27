@@ -3,6 +3,7 @@
 
 use std::io;
 use std::net::{IpAddr, Ipv4Addr, UdpSocket};
+use std::process::Command;
 use std::thread;
 use std::time::Duration;
 
@@ -41,7 +42,7 @@ fn run(_: &Answers) -> Result<(), String> {
     }
     let mut found: Vec<Device> = table
         .into_iter()
-        .filter(|device| device.interface == interface && addresses.contains(&device.address))
+        .filter(|device| addresses.contains(&device.address))
         .collect();
     found.sort_by_key(|device| device.address);
     found.dedup_by_key(|device| device.address);
@@ -110,71 +111,55 @@ fn knock(addresses: &[Ipv4Addr]) -> io::Result<()> {
 struct Device {
     address: Ipv4Addr,
     hardware: String,
-    interface: String,
 }
 
-#[cfg(target_os = "linux")]
+/// The system's address table: a file on Linux, and the `arp` command everywhere else.
 fn table() -> io::Result<Vec<Device>> {
-    let text = std::fs::read_to_string("/proc/net/arp")?;
-    Ok(text.lines().filter_map(linux_line).collect())
-}
-
-#[cfg(not(target_os = "linux"))]
-fn table() -> io::Result<Vec<Device>> {
-    let output = std::process::Command::new("/usr/sbin/arp")
-        .arg("-an")
-        .output()?;
-    let text = String::from_utf8_lossy(&output.stdout);
-    Ok(text.lines().filter_map(mac_line).collect())
-}
-
-/// `192.168.1.1  0x1  0x2  aa:bb:cc:dd:ee:ff  *  eth0`
-#[cfg(any(target_os = "linux", test))]
-fn linux_line(line: &str) -> Option<Device> {
-    let words: Vec<&str> = line.split_whitespace().collect();
-    let [address, _, _, hardware, _, interface] = words[..] else {
-        return None;
+    let text = match std::fs::read_to_string("/proc/net/arp") {
+        Ok(text) => text,
+        Err(_) => {
+            let (program, option) = if cfg!(windows) {
+                ("arp", "-a")
+            } else {
+                ("/usr/sbin/arp", "-an")
+            };
+            let output = Command::new(program).arg(option).output()?;
+            String::from_utf8_lossy(&output.stdout).into_owned()
+        }
     };
-    device(address, hardware, interface)
+    Ok(text.lines().filter_map(device).collect())
 }
 
-/// `? (192.168.1.1) at a:bb:cc:dd:ee:ff on en0 ifscope [ethernet]`
-#[cfg(any(not(target_os = "linux"), test))]
-fn mac_line(line: &str) -> Option<Device> {
-    let words: Vec<&str> = line.split_whitespace().collect();
-    let [_, address, "at", hardware, "on", interface, ..] = words[..] else {
-        return None;
-    };
-    let address = address.strip_prefix('(')?.strip_suffix(')')?;
-    device(address, hardware, interface)
+/// Every system writes one device per line, with an IP address and then a hardware address.
+/// The words around them differ, and on Windows they are translated, so only these two count.
+fn device(line: &str) -> Option<Device> {
+    let mut words = line.split_whitespace();
+    let address = words.find_map(|word| word.trim_matches(['(', ')']).parse().ok())?;
+    let hardware = words.find_map(hardware)?;
+    Some(Device { address, hardware })
 }
 
-/// Skips addresses nobody answered for, which have no hardware address.
-fn device(address: &str, hardware: &str, interface: &str) -> Option<Device> {
-    let parts: Vec<u8> = hardware
-        .split(':')
+/// Reads `a:bb:cc:dd:ee:ff` or `0a-bb-cc-dd-ee-ff`. All zeros means that nobody answered.
+fn hardware(text: &str) -> Option<String> {
+    let parts: Vec<u8> = text
+        .split([':', '-'])
         .map(|part| u8::from_str_radix(part, 16).ok())
         .collect::<Option<_>>()?;
     if parts.len() != 6 || parts.iter().all(|part| *part == 0) {
         return None;
     }
     let parts: Vec<String> = parts.iter().map(|part| format!("{part:02x}")).collect();
-    Some(Device {
-        address: address.parse().ok()?,
-        hardware: parts.join(":"),
-        interface: interface.to_string(),
-    })
+    Some(parts.join(":"))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn found(address: [u8; 4], hardware: &str, interface: &str) -> Option<Device> {
+    fn found(address: [u8; 4], hardware: &str) -> Option<Device> {
         Some(Device {
             address: address.into(),
             hardware: hardware.into(),
-            interface: interface.into(),
         })
     }
 
@@ -195,31 +180,50 @@ mod tests {
 
     #[test]
     fn reads_the_mac_table() {
-        let line = "? (192.168.1.1) at 8:0:27:dd:ee:f on en0 ifscope [ethernet]";
         assert_eq!(
-            mac_line(line),
-            found([192, 168, 1, 1], "08:00:27:dd:ee:0f", "en0")
+            device("? (192.168.1.1) at 8:0:27:dd:ee:f on en0 ifscope [ethernet]"),
+            found([192, 168, 1, 1], "08:00:27:dd:ee:0f")
         );
         assert_eq!(
-            mac_line("? (192.168.1.9) at (incomplete) on en0 ifscope [ethernet]"),
+            device("? (192.168.1.9) at (incomplete) on en0 ifscope [ethernet]"),
             None
         );
     }
 
     #[test]
     fn reads_the_linux_table() {
-        let line = "172.17.0.2  0x1  0x2  02:42:ac:11:00:02  *  docker0";
         assert_eq!(
-            linux_line(line),
-            found([172, 17, 0, 2], "02:42:ac:11:00:02", "docker0")
+            device("172.17.0.2  0x1  0x2  02:42:ac:11:00:02  *  docker0"),
+            found([172, 17, 0, 2], "02:42:ac:11:00:02")
         );
         assert_eq!(
-            linux_line("172.17.0.3 0x1 0x0 00:00:00:00:00:00 * docker0"),
+            device("172.17.0.3  0x1  0x0  00:00:00:00:00:00  *  docker0"),
             None
         );
         assert_eq!(
-            linux_line("IP address  HW type  Flags  HW address  Mask  Device"),
+            device("IP address  HW type  Flags  HW address  Mask  Device"),
             None
         );
+    }
+
+    #[test]
+    fn reads_the_windows_table_in_any_language() {
+        for kind in ["dynamic", "dynamisch", "din\u{fffd}mico"] {
+            assert_eq!(
+                device(&format!("  192.168.1.1   08-00-27-dd-ee-0f   {kind}")),
+                found([192, 168, 1, 1], "08:00:27:dd:ee:0f")
+            );
+        }
+        assert_eq!(device("Interface: 192.168.1.20 --- 0x5"), None);
+        assert_eq!(
+            device("  Internet Address      Physical Address      Type"),
+            None
+        );
+    }
+
+    #[test]
+    fn reads_the_settings_of_this_computer() {
+        network().unwrap();
+        table().unwrap();
     }
 }

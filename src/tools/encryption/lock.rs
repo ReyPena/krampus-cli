@@ -76,7 +76,7 @@ fn already_exists(path: &Path) -> String {
     )
 }
 
-/// Writes a new file only its owner can read. Never overwrites, and leaves nothing half done.
+/// Writes a new file, on Mac and Linux one only its owner can read. Never overwrites, and leaves nothing half done.
 fn write_new(
     path: &Path,
     write: impl FnOnce(&mut File) -> Result<(), String>,
@@ -91,6 +91,7 @@ fn write_new(
         _ => format!("Cannot write {}: {error}", path.display()),
     })?;
     let result = write(&mut file).and_then(|()| file.sync_all().map_err(|e| e.to_string()));
+    drop(file);
     if result.is_err() {
         let _ = fs::remove_file(path);
     }
