@@ -45,7 +45,9 @@ fn main() -> ExitCode {
     match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(problem) => {
-            eprintln!("{problem}");
+            if !problem.is_empty() {
+                eprintln!("{problem}");
+            }
             ExitCode::FAILURE
         }
     }

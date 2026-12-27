@@ -13,6 +13,9 @@ use crate::fetch::is_local;
 /// The file krampus looks for at the top of a repo.
 const FILE: &str = "krampus.json";
 
+/// The repo of krampus itself, which offers the official modules.
+const OFFICIAL: &str = "ReyPena/krampus-cli";
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Source {
     pub name: String,
@@ -59,7 +62,23 @@ pub struct Binary {
     pub sha256: String,
 }
 
+/// Only an address on github.com gives a source this name.
+pub fn is_official(source: &str) -> bool {
+    source.eq_ignore_ascii_case(OFFICIAL)
+}
+
 impl Source {
+    pub fn official() -> Self {
+        let mut source = Self::new(&format!("github.com/{OFFICIAL}")).expect("it is a repo");
+        // For the tests. A released krampus only ever looks at its own repo.
+        if cfg!(debug_assertions)
+            && let Ok(url) = std::env::var("KRAMPUS_OFFICIAL")
+        {
+            source.url = url;
+        }
+        source
+    }
+
     /// Takes the address of a repo, or of the list itself.
     pub fn new(typed: &str) -> Result<Self, String> {
         let typed = typed.trim().trim_end_matches('/');

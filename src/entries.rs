@@ -32,7 +32,15 @@ fn join(modules: Vec<Installed>) -> Vec<Entry> {
     let mut entries: Vec<Entry> = tools::ALL.iter().map(Entry::from).collect();
     for module in modules {
         // A newer krampus may have a tool of its own with this name.
-        if entries.iter().any(|entry| entry.name == module.module.name) {
+        if let Some(at) = tools::ALL
+            .iter()
+            .position(|tool| tool.name == module.module.name)
+        {
+            if module.replaces(&tools::ALL[at]) {
+                let entry = Entry::from(module);
+                let own = entries.iter().position(|other| other.name == entry.name);
+                entries[own.expect("every built-in tool is there")] = entry;
+            }
             continue;
         }
         let entry = Entry::from(module);

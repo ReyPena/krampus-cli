@@ -13,6 +13,7 @@ pub const TOOL: Tool = Tool {
     category: "encryption",
     name: "hash",
     about: "Identify a hash and test it against a word list",
+    version: env!("CARGO_PKG_VERSION"),
     questions: &[
         Question::required("hash", "Which hash?"),
         Question::optional("wordlist", "Word list file? (empty to only identify it)"),
@@ -37,7 +38,7 @@ fn run(answers: &Answers) -> Result<(), String> {
     let (word, tested) = search(BufReader::new(file), &target, digest)
         .map_err(|error| format!("Cannot read {}: {error}", path.display()))?;
     match word {
-        Some(word) => println!("Match  {word}"),
+        Some(word) => println!("Match  {}", printable(&word)),
         None => println!("Match  none in {tested} words"),
     }
     Ok(())
@@ -127,6 +128,20 @@ fn search(
     Ok((None, tested))
 }
 
+/// A word list can hold anything. Control characters are shown as text, so they cannot change
+/// the terminal.
+fn printable(word: &str) -> String {
+    let mut shown = String::new();
+    for c in word.chars() {
+        if c.is_control() {
+            shown.extend(c.escape_default());
+        } else {
+            shown.push(c);
+        }
+    }
+    shown
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -172,5 +187,11 @@ mod tests {
     fn says_how_many_words_it_tested() {
         assert_eq!(find(MD5, b"one\ntwo\n"), (None, 2));
         assert_eq!(find(MD5, b""), (None, 0));
+    }
+
+    #[test]
+    fn shows_control_characters_as_text() {
+        assert_eq!(printable(r"café \o/"), r"café \o/");
+        assert_eq!(printable("\x1b[2Ja\rb\u{9b}"), r"\u{1b}[2Ja\rb\u{9b}");
     }
 }

@@ -7,6 +7,8 @@ pub struct Tool {
     pub category: &'static str,
     pub name: &'static str,
     pub about: &'static str,
+    /// Goes up with every change, or nobody gets the new one: `env!("CARGO_PKG_VERSION")`.
+    pub version: &'static str,
     /// Asked one by one in the menu, and taken in the same order on the command line.
     pub questions: &'static [Question],
     pub run: fn(&Answers) -> Result<(), String>,

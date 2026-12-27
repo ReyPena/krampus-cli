@@ -55,6 +55,10 @@ pub fn start(installed: &Installed, answers: &Answers) -> Result<(), String> {
 fn outcome(name: &str, status: ExitStatus) -> Result<(), String> {
     match status.code() {
         Some(0) => Ok(()),
+        // It has said why itself, so there is nothing to add.
+        Some(1) => Err(String::new()),
+        // Ctrl-c leaves krampus too, as it does in a built-in tool.
+        Some(130) => std::process::exit(130),
         Some(code) => Err(format!("{name} stopped with error {code}.")),
         None => Err(format!("{name} was stopped before it was done.")),
     }

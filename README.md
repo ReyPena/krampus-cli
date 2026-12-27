@@ -104,20 +104,28 @@ turns it off too.
 
 ## Plugins
 
+The ones that are built in are always there. Get the official modules from the menu, under Manage modules,
+or with:
+
+```sh
+krampus modules add official
+krampus modules install headers
+```
+
 | Category | Plugin | What it does | Status |
 |---|---|---|---|
-| encryption | `hash` | Identify a hash and test it against a word list | Ready |
-| encryption | `lock` | Encrypt or decrypt a file with a password | Ready |
-| network | `ports` | Find open ports on a machine | Ready |
-| network | `hosts` | Find devices on your network | Ready |
-| network | `dns` | Look up the DNS records of a domain | Planned |
+| encryption | `hash` | Identify a hash and test it against a word list | Built in |
+| encryption | `lock` | Encrypt or decrypt a file with a password | Built in |
+| network | `ports` | Find open ports on a machine | Built in |
+| network | `hosts` | Find devices on your network | Built in |
+| network | `dns` | Look up the DNS records of a domain | Official module |
 | network | `whois` | Show who registered a domain or address | Planned |
 | network | `trace` | Show the route to a machine | Planned |
 | network | `banner` | Read the name and version a service announces | Planned |
 | wifi | `scan` | List nearby networks, their channel and signal | Planned |
 | wifi | `audit` | Point out nearby networks with weak or no security | Planned |
 | web | `cert` | Check a site's certificate and TLS versions | Planned |
-| web | `headers` | Check a site's security headers | Planned |
+| web | `headers` | Check a site's security headers | Official module |
 | web | `paths` | Look for pages and files left exposed on a site | Planned |
 | encryption | `encode` | Encode or decode base64, hex and URLs | Planned |
 | encryption | `jwt` | Read a JSON Web Token and point out weak settings | Planned |
@@ -129,8 +137,8 @@ turns it off too.
 
 ## Add a plugin
 
-Each plugin is one file: a name, some questions and a function. The menu, the command and its help are
-built from it. **[Read the guide](https://reypena.github.io/krampus-cli/write.html)** to write your first one.
+Each official plugin is one folder in `modules`: a name, some questions and a function. The menu, the
+command and its help are built from it. **[Read the guide](https://reypena.github.io/krampus-cli/write.html)** to write your first one.
 
 You can also keep tools in a repo of your own, and add them to krampus with its address. See
 **[the plugin system](https://reypena.github.io/krampus-cli/modules.html)**.

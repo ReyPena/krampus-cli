@@ -12,15 +12,15 @@ use crate::tool::{Answers, Tool};
 macro_rules! module {
     ($tool:expr) => {
         fn main() -> std::process::ExitCode {
-            $crate::program::main(&$tool, env!("CARGO_PKG_VERSION"))
+            $crate::program::main(&$tool)
         }
     };
 }
 
-pub fn main(tool: &Tool, version: &str) -> ExitCode {
+pub fn main(tool: &Tool) -> ExitCode {
     // The list of official modules is made from what the programs say about themselves.
     if std::env::args().nth(1).as_deref() == Some("--describe") {
-        println!("{:#}", describe(tool, version));
+        println!("{:#}", describe(tool));
         return ExitCode::SUCCESS;
     }
     match read().and_then(|answers| (tool.run)(&answers)) {
@@ -33,7 +33,7 @@ pub fn main(tool: &Tool, version: &str) -> ExitCode {
 }
 
 /// The module as it is in `krampus.json`, without its programs.
-fn describe(tool: &Tool, version: &str) -> Value {
+fn describe(tool: &Tool) -> Value {
     let questions = tool.questions.iter().map(
         |question| json!({ "name": question.name, "ask": question.ask, "required": question.required }),
     );
@@ -41,7 +41,7 @@ fn describe(tool: &Tool, version: &str) -> Value {
         "name": tool.name,
         "category": tool.category,
         "about": tool.about,
-        "version": version,
+        "version": tool.version,
         "questions": questions.collect::<Vec<_>>(),
     })
 }
@@ -92,6 +92,7 @@ mod tests {
             category: "files",
             name: "goat",
             about: "Count goats",
+            version: "1.2.3",
             questions: &[Question::required("file", "Which file?")],
             run: |_| Ok(()),
         };
@@ -99,6 +100,6 @@ mod tests {
             "name": "goat", "category": "files", "about": "Count goats", "version": "1.2.3",
             "questions": [{ "name": "file", "ask": "Which file?", "required": true }]
         });
-        assert_eq!(describe(&TOOL, "1.2.3"), expected);
+        assert_eq!(describe(&TOOL), expected);
     }
 }

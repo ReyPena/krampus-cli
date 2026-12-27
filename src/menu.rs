@@ -116,7 +116,9 @@ fn browse(mut page: usize) -> Result<(), InquireError> {
         };
         if let Some(answers) = ask(entry, prompt)? {
             println!();
-            if let Err(problem) = entry.run(&answers) {
+            if let Err(problem) = entry.run(&answers)
+                && !problem.is_empty()
+            {
                 println!("{problem}");
             }
         }
@@ -203,6 +205,7 @@ mod tests {
         category: "test",
         name: "test",
         about: "Two questions",
+        version: "0.1.0",
         questions: &[
             Question::required("first", "First?"),
             Question::optional("second", "Second?"),

@@ -73,6 +73,10 @@ impl Test {
             .args(arguments)
             .env("KRAMPUS_HOME", &self.home)
             .env("NO_PROXY", "127.0.0.1")
+            .env(
+                "KRAMPUS_OFFICIAL",
+                format!("{}/official.json", self.server.address),
+            )
             .stdin(Stdio::null())
             .output()
             .unwrap();
@@ -311,6 +315,13 @@ mod running {
     }
 
     #[test]
+    fn a_module_that_explains_its_problem_has_the_last_word() {
+        let test = Test::new("explains");
+        test.install("#!/bin/sh\necho what went wrong >&2\nexit 1\n", |_| ());
+        assert_eq!(test.krampus(&["scan"]), (false, "what went wrong\n".into()));
+    }
+
+    #[test]
     fn a_module_may_ignore_its_answers() {
         let test = Test::new("ignores");
         test.install("#!/bin/sh\nexec <&-\necho done\n", |_| ());
@@ -428,4 +439,52 @@ fn a_failed_update_keeps_the_old_one_and_does_the_others() {
     );
     assert_eq!(std::fs::read(test.program("bad")).unwrap(), PROGRAM);
     test.works(&["list"], "0.1.0 installed");
+}
+
+/// A release build only gets official modules from GitHub, so these need a debug build.
+#[cfg(debug_assertions)]
+mod official {
+    use super::*;
+
+    fn offer(test: &Test, modules: Value) {
+        test.serve("/program", PROGRAM);
+        test.serve("/official.json", json!({ "modules": modules }).to_string());
+    }
+
+    #[test]
+    fn are_added_by_name_and_trusted() {
+        let test = Test::new("official");
+        offer(&test, json!([test.module("headers", "0.1.0")]));
+        // Nobody can say yes here, so this also shows that nothing is asked.
+        test.works(&["add", "official"], "Added ReyPena/krampus-cli");
+        test.fails(&["add", "official"], "already added");
+        test.works(&["install", "headers"], "Installed headers");
+    }
+
+    #[test]
+    fn a_built_in_tool_is_only_replaced_by_a_newer_one() {
+        let test = Test::new("official-newer");
+        offer(&test, json!([test.module("hash", "0.0.1")]));
+        test.works(&["add", "official"], "built in");
+        test.fails(&["install", "hash"], "built in");
+
+        offer(&test, json!([test.module("hash", "99.0.0")]));
+        test.works(&["install", "hash"], "Installed hash");
+        let (_, help) = test.krampus(&["hash", "--help"]);
+        assert!(help.contains("Does a test"), "{help}");
+
+        test.works(&["remove", "hash"], "Removed hash");
+        let (_, help) = test.krampus(&["hash", "--help"]);
+        assert!(
+            help.contains("word list"),
+            "the built-in one is back: {help}"
+        );
+    }
+
+    #[test]
+    fn nobody_else_can_replace_a_built_in_tool() {
+        let test = Test::new("official-only");
+        test.add("/krampus.json", json!([test.module("lock", "99.0.0")]));
+        test.fails(&["install", "lock"], "its own lock");
+    }
 }

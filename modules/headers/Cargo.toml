@@ -8,3 +8,7 @@ description = "Check a site's security headers"
 
 [dependencies]
 krampus-kit = { path = "../../kit" }
+ureq = { version = "3", default-features = false, features = ["rustls"] }
+
+[dev-dependencies]
+serde_json = "1"

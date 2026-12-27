@@ -8,3 +8,11 @@ description = "Look up the DNS records of a domain"
 
 [dependencies]
 krampus-kit = { path = "../../kit" }
+# Reads the DNS settings of macOS, Linux and Windows. Plain DNS only, without encryption.
+hickory-resolver = { version = "0.26.4", default-features = false, features = ["system-config", "tokio"] }
+# Not used here directly. hickory-resolver does not link without its "std" feature.
+once_cell = { version = "1.20", features = ["std"] }
+tokio = { version = "1", default-features = false, features = ["rt", "net", "time"] }
+
+[dev-dependencies]
+serde_json = "1"

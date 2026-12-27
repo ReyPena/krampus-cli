@@ -14,6 +14,7 @@ pub const TOOL: Tool = Tool {
     category: "encryption",
     name: "lock",
     about: "Encrypt or decrypt a file with a password",
+    version: env!("CARGO_PKG_VERSION"),
     questions: &[Question::required(
         "file",
         "Which file? (a locked one is unlocked)",
@@ -49,14 +50,20 @@ fn convert(
         return Err(already_exists(&output));
     }
     let password = SecretString::from(password(!locked)?);
-    write_new(&output, |file| {
-        if locked {
-            unlock(input, file, password)
-        } else {
-            lock(input, file, scrypt::Recipient::new(password)).map_err(|error| error.to_string())
-        }
-    })?;
-    Ok((if locked { "Unlocked" } else { "Locked" }, output))
+    // Trying a password is slow on purpose. Stopping with ctrl-c during that leaves no new file.
+    if locked {
+        let mut reader = unlock(input, password)?;
+        write_new(&output, |file| {
+            io::copy(&mut reader, file).map(drop).map_err(damaged)
+        })?;
+        Ok(("Unlocked", output))
+    } else {
+        let encryptor = encryptor(&scrypt::Recipient::new(password))?;
+        write_new(&output, |file| {
+            lock(input, file, encryptor).map_err(|error| error.to_string())
+        })?;
+        Ok(("Locked", output))
+    }
 }
 
 fn is_locked(file: &mut File) -> io::Result<bool> {
@@ -105,35 +112,37 @@ fn write_new(
     result
 }
 
-fn lock(
-    mut input: impl Read,
-    output: impl Write,
-    recipient: scrypt::Recipient,
-) -> Result<(), Box<dyn std::error::Error>> {
-    let recipients = std::iter::once(&recipient as &dyn age::Recipient);
-    let mut writer = Encryptor::with_recipients(recipients)?.wrap_output(output)?;
+fn encryptor(recipient: &scrypt::Recipient) -> Result<Encryptor, String> {
+    Encryptor::with_recipients(std::iter::once(recipient as &dyn age::Recipient))
+        .map_err(|error| error.to_string())
+}
+
+fn lock(mut input: impl Read, output: impl Write, encryptor: Encryptor) -> io::Result<()> {
+    let mut writer = encryptor.wrap_output(output)?;
     io::copy(&mut input, &mut writer)?;
     writer.finish()?;
     Ok(())
 }
 
-fn unlock(input: impl Read, mut output: impl Write, password: SecretString) -> Result<(), String> {
-    let damaged = |error| format!("This file is damaged: {error}");
+/// Checks the password, and gives what is inside.
+fn unlock(input: impl Read, password: SecretString) -> Result<impl Read, String> {
     let decryptor = Decryptor::new(input).map_err(|error| error.to_string())?;
     if !decryptor.is_scrypt() {
         return Err("This file was locked with a key, not a password.".into());
     }
     let identity = scrypt::Identity::new(password);
-    let mut reader = decryptor
+    decryptor
         .decrypt(std::iter::once(&identity as &dyn age::Identity))
         .map_err(|error| match error {
             DecryptError::DecryptionFailed | DecryptError::NoMatchingKeys => {
                 "Wrong password.".into()
             }
             error => error.to_string(),
-        })?;
-    io::copy(&mut reader, &mut output).map_err(damaged)?;
-    Ok(())
+        })
+}
+
+fn damaged(error: io::Error) -> String {
+    format!("This file is damaged: {error}")
 }
 
 #[cfg(test)]
@@ -145,13 +154,15 @@ mod tests {
         let mut recipient = scrypt::Recipient::new(password.to_string().into());
         recipient.set_work_factor(2);
         let mut output = Vec::new();
-        lock(text, &mut output, recipient).unwrap();
+        lock(text, &mut output, encryptor(&recipient).unwrap()).unwrap();
         output
     }
 
     fn unlocked(file: &[u8], password: &str) -> Result<Vec<u8>, String> {
         let mut output = Vec::new();
-        unlock(file, &mut output, password.to_string().into()).map(|()| output)
+        let mut reader = unlock(file, password.to_string().into())?;
+        reader.read_to_end(&mut output).map_err(damaged)?;
+        Ok(output)
     }
 
     #[test]

@@ -16,6 +16,7 @@ pub const TOOL: Tool = Tool {
     category: "network",
     name: "hosts",
     about: "Find devices on your network",
+    version: env!("CARGO_PKG_VERSION"),
     questions: &[],
     run,
 };
@@ -43,12 +44,16 @@ fn run(_: &Answers) -> Result<(), String> {
     }
     let found = on_network(table, &addresses);
 
-    println!("{:<16} this computer", own.ip);
-    for device in &found {
-        println!("{:<16} {}", device.address, device.hardware);
-    }
-    println!("{} other devices", found.len());
+    print!("{}", list(own.ip, &found));
     Ok(())
+}
+
+fn list(own: Ipv4Addr, found: &[Device]) -> String {
+    let mut text = format!("{own:<16} this computer\n");
+    for device in found {
+        text += &format!("{:<16} {}\n", device.address, device.hardware);
+    }
+    text + &format!("{} other devices\n", found.len())
 }
 
 /// The devices with one of these addresses, in order and without repeats.
@@ -59,9 +64,9 @@ fn on_network(mut table: Vec<Device>, addresses: &[Ipv4Addr]) -> Vec<Device> {
     table
 }
 
-/// The private network used to reach the internet, or else the first one.
+/// The private network to look at, with this computer's address on it.
 fn network() -> io::Result<Option<(String, Ifv4Addr)>> {
-    let networks: Vec<(String, Ifv4Addr)> = if_addrs::get_if_addrs()?
+    let networks = if_addrs::get_if_addrs()?
         .into_iter()
         .filter(|interface| interface.is_oper_up() && !interface.is_p2p())
         .filter_map(|interface| match interface.addr {
@@ -69,12 +74,16 @@ fn network() -> io::Result<Option<(String, Ifv4Addr)>> {
             _ => None,
         })
         .collect();
-    let main = main_address();
+    Ok(choose(networks, main_address()))
+}
+
+/// The network used to reach the internet, or else the first one.
+fn choose(networks: Vec<(String, Ifv4Addr)>, main: Option<IpAddr>) -> Option<(String, Ifv4Addr)> {
     let index = networks
         .iter()
         .position(|(_, own)| Some(IpAddr::V4(own.ip)) == main)
         .unwrap_or(0);
-    Ok(networks.into_iter().nth(index))
+    networks.into_iter().nth(index)
 }
 
 /// The address this computer uses to reach the internet. Nothing is sent: connecting a UDP
@@ -239,6 +248,46 @@ mod tests {
         assert_eq!(
             on_network(table, &addresses),
             [at([192, 168, 1, 2]), at([192, 168, 1, 10])]
+        );
+    }
+
+    #[test]
+    fn prefers_the_network_that_reaches_the_internet() {
+        let network = |name: &str, ip: [u8; 4]| {
+            let own = Ifv4Addr {
+                ip: ip.into(),
+                netmask: Ipv4Addr::new(255, 255, 255, 0),
+                prefixlen: 24,
+                broadcast: None,
+            };
+            (name.to_string(), own)
+        };
+        let chosen = |main: Option<[u8; 4]>| {
+            let networks = vec![
+                network("docker0", [172, 17, 0, 1]),
+                network("en0", [192, 168, 1, 20]),
+            ];
+            choose(networks, main.map(IpAddr::from)).unwrap().0
+        };
+        assert_eq!(chosen(Some([192, 168, 1, 20])), "en0");
+        assert_eq!(chosen(Some([10, 8, 0, 2])), "docker0", "behind a VPN");
+        assert_eq!(chosen(None), "docker0", "offline");
+        assert!(choose(vec![], None).is_none());
+    }
+
+    #[test]
+    fn prints_this_computer_and_then_the_others() {
+        let own = Ipv4Addr::new(192, 168, 1, 20);
+        let others = [found([192, 168, 1, 1], "08:00:27:dd:ee:0f").unwrap()];
+        assert_eq!(
+            list(own, &others),
+            "192.168.1.20     this computer\n\
+             192.168.1.1      08:00:27:dd:ee:0f\n\
+             1 other devices\n"
+        );
+        assert_eq!(
+            list(own, &[]),
+            "192.168.1.20     this computer\n0 other devices\n"
         );
     }
 

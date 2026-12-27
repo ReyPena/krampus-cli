@@ -19,9 +19,10 @@ use serde::{Deserialize, Serialize};
 use crate::store::Store;
 use crate::{fetch, goat, tools, updates};
 use krampus_kit::ask;
+use krampus_kit::tool::Tool;
 pub use manifest::Question;
-pub use manifest::Source;
 use manifest::{Module, this_system};
+pub use manifest::{Source, is_official};
 pub use start::start;
 
 /// The command that manages modules, so no module can have this name.
@@ -29,7 +30,9 @@ pub const COMMAND: &str = "modules";
 const STATE: &str = "modules.json";
 const RESERVED: [&str; 3] = [COMMAND, "update", "help"];
 
-const NO_SOURCES: &str = "No sources yet. Add one with: krampus modules add <address>";
+const NO_SOURCES: &str = "\
+No sources yet. Get the official modules with: krampus modules add official
+Or add a repo with: krampus modules add <address>";
 
 /// Everything krampus remembers about modules.
 #[derive(Debug, Default, Serialize, Deserialize)]
@@ -46,6 +49,19 @@ pub struct Installed {
     /// Stays at this version until it is unpinned.
     #[serde(default)]
     pub pinned: bool,
+}
+
+impl Installed {
+    /// Only an official module may take the place of the tool that is built in, when it is
+    /// newer. Anyone else could use the name to get the passwords typed into it.
+    pub fn replaces(&self, tool: &Tool) -> bool {
+        is_newer(&self.source, &self.module, tool)
+    }
+}
+
+fn is_newer(source: &str, module: &Module, tool: &Tool) -> bool {
+    let built_in = Version::parse(tool.version).expect("cargo checks the version");
+    is_official(source) && module.version > built_in
 }
 
 /// A module that can be installed or updated.
@@ -86,7 +102,7 @@ pub fn command() -> Command {
                 .about("Add a source of modules")
                 .arg(
                     Arg::new("address")
-                        .help("A GitHub or GitLab repo, or the address of a krampus.json file")
+                        .help("\"official\", a GitHub or GitLab repo, or the address of a krampus.json file")
                         .required(true),
                 )
                 .arg(
@@ -159,7 +175,7 @@ pub fn offers() -> Result<(Vec<Offer>, Vec<String>), String> {
     let new = found.into_iter().filter(|(source, module)| {
         let installed = state.installed(&module.name);
         module.binary().is_some()
-            && !is_reserved(&module.name)
+            && !is_taken(source, module)
             && installed.is_none_or(|installed| {
                 installed.source == *source
                     && !installed.pinned
@@ -196,24 +212,36 @@ fn search(state: &State, from: Option<&str>) -> (Vec<(String, Module)>, Vec<Stri
     (found, problems)
 }
 
-fn is_reserved(name: &str) -> bool {
-    RESERVED.contains(&name) || tools::ALL.iter().any(|tool| tool.name == name)
+/// Whether krampus uses this name for something that the module cannot replace.
+fn is_taken(source: &str, module: &Module) -> bool {
+    RESERVED.contains(&module.name.as_str())
+        || built_in(&module.name).is_some_and(|tool| !is_newer(source, module, tool))
+}
+
+fn built_in(name: &str) -> Option<&'static Tool> {
+    tools::ALL.iter().find(|tool| tool.name == name)
 }
 
 pub fn add(address: &str, trusted: bool) -> Result<(), String> {
     let store = Store::open()?;
     let state = store.state()?;
-    let source = Source::new(address)?;
+    let source = if address == "official" {
+        Source::official()
+    } else {
+        Source::new(address)?
+    };
     if state.source(&source.name).is_some() {
         return Err(format!("{} is already added.", source.name));
     }
     let modules = source.read(&fetch::text(&source.url)?)?;
-    anstream::eprintln!(
-        "\x1b[33mModules from {} are not reviewed.\nThey can do anything you can on this computer.\x1b[0m",
-        source.name
-    );
-    if !trusted && !ask::yes("Do you trust this source?")? {
-        return Err("Nothing was added.".into());
+    if !is_official(&source.name) {
+        anstream::eprintln!(
+            "\x1b[33mModules from {} are not reviewed.\nThey can do anything you can on this computer.\x1b[0m",
+            source.name
+        );
+        if !trusted && !ask::yes("Do you trust this source?")? {
+            return Err("Nothing was added.".into());
+        }
     }
     println!("Added {}", source.name);
     show(&modules, &state, &source.name);
@@ -270,6 +298,7 @@ fn row(module: &Module, state: &State, source: &str) -> String {
         }
         Some(installed) if installed.pinned => "pinned".into(),
         Some(_) => "installed".into(),
+        None if is_official(source) && is_taken(source, module) => "built in".into(),
         None if module.binary().is_none() => format!("not for {}", this_system()),
         None => String::new(),
     };
@@ -280,7 +309,7 @@ fn row(module: &Module, state: &State, source: &str) -> String {
         ..
     } = module;
     format!(
-        "  {name:<12} {:<8} {status:<20} {about}",
+        "  {name:<10} {:<7} {status:<10} {about}",
         version.to_string()
     )
 }
@@ -312,8 +341,13 @@ pub fn install(name: &str, from: Option<&str>) -> Result<(), String> {
         return Err(format!("There is no module called {name}."));
     };
 
-    if is_reserved(name) {
-        return Err(format!("krampus already has its own {name}."));
+    if is_taken(&source, &module) {
+        return Err(match built_in(name) {
+            Some(tool) if is_official(&source) => {
+                format!("krampus already has {name} {} built in.", tool.version)
+            }
+            _ => format!("krampus already has its own {name}."),
+        });
     }
     if let Some(old) = state.installed(name) {
         if old.source != source {

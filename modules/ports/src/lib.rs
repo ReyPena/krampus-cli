@@ -16,6 +16,7 @@ pub const TOOL: Tool = Tool {
     category: "network",
     name: "ports",
     about: "Find open ports on a machine",
+    version: env!("CARGO_PKG_VERSION"),
     questions: &[
         Question::required("address", "Which address or name?"),
         Question::optional(

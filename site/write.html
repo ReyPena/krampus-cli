@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Krampus: write a built-in plugin</title>
-<meta name="description" content="How to write a plugin that becomes part of krampus.">
+<title>Krampus: write an official plugin</title>
+<meta name="description" content="How to write a plugin that becomes an official module.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32'/%3E%3Ccircle cx='10' cy='16' r='4' fill='%23ff5a3c'/%3E%3Ccircle cx='22' cy='16' r='4' fill='%23ff5a3c'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -12,29 +12,40 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<nav class="pages" aria-label="Pages"><a href="index.html">Quick start</a><a href="modules.html">Plugin system</a><a href="write.html" aria-current=page>Write a built-in plugin</a><a href="https://github.com/ReyPena/krampus-cli">Source</a></nav>
+<nav class="pages" aria-label="Pages"><a href="index.html">Quick start</a><a href="modules.html">Plugin system</a><a href="write.html" aria-current=page>Write an official plugin</a><a href="https://github.com/ReyPena/krampus-cli">Source</a></nav>
 <header class="plain">
 <div>
 <h1>Write a plugin</h1>
-<p class="lead">A built-in plugin is one Rust file. This page shows you how to write one.</p>
+<p class="lead">An official plugin is one folder. This page shows you how to write one.</p>
 </div>
 </header>
 <div class="book">
-<nav aria-label="On this page"><ul><li><a href="#install">Get the source</a></li><li><a href="#parts">How a plugin works</a></li><li><a href="#write">Write your first plugin</a></li><li><a href="#category">Start a new category</a></li><li><a href="#questions">Ask questions</a></li><li><a href="#ask">Ask for passwords and permission</a></li><li><a href="#systems">Work on every system</a></li><li><a href="#tests">Test it</a></li><li><a href="#send">Send your plugin</a></li></ul></nav>
+<nav aria-label="On this page"><ul><li><a href="#install">Get the source</a></li><li><a href="#parts">How a plugin works</a></li><li><a href="#write">Write your first plugin</a></li><li><a href="#category">Choose a category</a></li><li><a href="#questions">Ask questions</a></li><li><a href="#ask">Ask for passwords and permission</a></li><li><a href="#systems">Work on every system</a></li><li><a href="#tests">Test it</a></li><li><a href="#send">Send your plugin</a></li></ul></nav>
 <main><section id="install"><h2>Get the source</h2><p>You need <a href="https://www.rust-lang.org/tools/install">Rust</a> 1.89 or newer.</p><pre tabindex="0"><code>git clone https://github.com/ReyPena/krampus-cli
 cd krampus-cli
 cargo run</code></pre></section>
-<section id="parts"><h2>How a plugin works</h2><p>A plugin is one Rust file with three things: a name, some questions and a function. Krampus builds the rest from it.</p>
+<section id="parts"><h2>How a plugin works</h2><p>An official plugin is a folder in <code>modules</code>. Its Rust code has three things: a name, some questions and a function. Krampus builds the rest from it.</p>
 <ul><li>A row in the menu, which people find by typing the category, the name or a word from the description.</li><li>A command, such as <code>krampus hash</code>, that takes the same answers in the same order.</li><li>The <code>--help</code> page of that command.</li></ul>
-<p>These plugins are built into the program. For a tool in another language, or in a repo of your own, make a <a href="modules.html#make">module</a>.</p></section>
-<section id="write"><h2>Write your first plugin</h2><p>This one turns text into hexadecimal.</p><h3>Make the file</h3><p>Save this as <code>src/tools/encryption/hex.rs</code>:</p><pre tabindex="0" id="example"><code>//! Writes text as hexadecimal.
+<p>Every folder becomes a module that people can install and update by itself. Four of them, <code>ports</code>, <code>hosts</code>, <code>hash</code> and <code>lock</code>, are also built into krampus, so they work without internet.</p>
+<p>For a tool in another language, or in a repo of your own, <a href="modules.html#make">make your own module</a> instead.</p></section>
+<section id="write"><h2>Write your first plugin</h2><p>This one turns text into hexadecimal.</p><h3>Make the folder</h3><p>Save this as <code>modules/hex/Cargo.toml</code>:</p><pre tabindex="0"><code>[package]
+name = "krampus-hex"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+description = "Write text as hexadecimal"
 
-use crate::tool::{Answers, Question, Tool};
+[dependencies]
+krampus-kit = { path = "../../kit" }</code></pre><p>And this one line as <code>modules/hex/src/main.rs</code>:</p><pre tabindex="0"><code>krampus_kit::module!(krampus_hex::TOOL);</code></pre><h3>Write the tool</h3><p>Save this as <code>modules/hex/src/lib.rs</code>:</p><pre tabindex="0" id="example"><code>//! Writes text as hexadecimal.
+
+use krampus_kit::tool::{Answers, Question, Tool};
 
 pub const TOOL: Tool = Tool {
     category: "encryption",
     name: "hex",
     about: "Write text as hexadecimal",
+    version: env!("CARGO_PKG_VERSION"),
     questions: &amp;[Question::required("text", "Which text?")],
     run,
 };
@@ -59,16 +70,16 @@ mod tests {
         assert_eq!(to_hex("\n"), "0a");
         assert_eq!(to_hex(""), "");
     }
-}</code></pre><h3>Add it to its category</h3><p>In <code>src/tools/encryption/mod.rs</code>:</p><pre tabindex="0"><code>pub mod hex;</code></pre><h3>Add it to the list</h3><p>In <code>src/tools/mod.rs</code>, put this line inside <code>ALL</code>. The menu shows tools in this order.</p><pre tabindex="0"><code>encryption::hex::TOOL,</code></pre><h3>Try it</h3><pre tabindex="0"><code>cargo run -- hex goat
-cargo test</code></pre><p>The first command prints <code>676f6174</code>. Run <code>cargo run</code> alone to find it in the menu.</p></section>
-<section id="category"><h2>Start a new category</h2><p>A category is a folder. For a first <code>wifi</code> plugin called <code>scan</code>:</p><ol><li>Make <code>src/tools/wifi/scan.rs</code> with your plugin, and set its <code>category</code> to <code>"wifi"</code>.</li><li>Make <code>src/tools/wifi/mod.rs</code> with the line <code>pub mod scan;</code></li><li>In <code>src/tools/mod.rs</code>, add <code>mod wifi;</code> at the top and <code>wifi::scan::TOOL,</code> to the list.</li></ol></section>
+}</code></pre><h3>Try it</h3><p>A module gets its answers as JSON:</p><pre tabindex="0"><code>echo '{"answers":{"text":"goat"}}' | cargo run -p krampus-hex
+cargo test -p krampus-hex</code></pre><p>The first command prints <code>676f6174</code>. There is no list to add it to: once it is accepted, it is in the next release of the official modules.</p></section>
+<section id="category"><h2>Choose a category</h2><p>Set <code>category</code> to one that is there, such as <code>network</code>, <code>encryption</code> or <code>web</code>, or to a new one. The menu keeps the tools of a category together.</p></section>
 <section id="questions"><h2>Ask questions</h2><p>Krampus asks them one by one. Put the required ones first, and ask as few as you can.</p><dl><dt><code>Question::required(name, ask)</code></dt><dd>Has to be answered.</dd><dt><code>Question::optional(name, ask)</code></dt><dd>May be left empty. Say in the question what happens then.</dd></dl><p>Read the answers by name:</p><dl><dt><code>answers.get("name")</code></dt><dd>The text without spaces around it, or <code>None</code> when it is empty.</dd><dt><code>answers.path("name")</code></dt><dd>The same as a file path, where <code>~/</code> means the home folder.</dd></dl><p>When something is wrong, return <code>Err</code> with a sentence that says how to fix it. Krampus shows it and goes back to the list.</p></section>
-<section id="ask"><h2>Ask for passwords and permission</h2><p>Some answers do not belong on a command line, where the shell would remember them. Ask for those while the plugin runs, with <code>use crate::ask;</code></p><dl><dt><code>ask::password(new)?</code></dt><dd>Asks without showing what is typed. Pass <code>true</code> for a new password, which is asked for twice.</dd><dt><code>ask::permission(target)?</code></dt><dd>Asks if the user may test this target, and stops when the answer is no. Call it before you touch anything outside a private network.</dd></dl></section>
-<section id="systems"><h2>Work on every system</h2><p>Krampus runs on Windows, macOS and Linux. GitHub tests macOS and Linux for each change; test on Windows yourself if you can.</p><ul><li>Use Rust's standard library or a library that supports all three before you call a system command.</li><li>Build file paths with <code>Path</code> and <code>join</code>, not with slashes.</li><li>Do not need root or an administrator. If there is no other way, say so in the error.</li></ul></section>
-<section id="tests"><h2>Test it</h2><p>Every plugin comes with tests. Keep the work in small functions that return a value, as <code>to_hex</code> does, and test those. For the whole command, add a test to <code>tests/cli.rs</code>.</p><p>A test may only connect to this computer, at <code>127.0.0.1</code>. Before you send your plugin, run what GitHub runs:</p><pre tabindex="0"><code>cargo fmt
+<section id="ask"><h2>Ask for passwords and permission</h2><p>Some answers do not belong on a command line, where the shell would remember them. Ask for those while the plugin runs, with <code>use krampus_kit::ask;</code></p><dl><dt><code>ask::password(new)?</code></dt><dd>Asks without showing what is typed. Pass <code>true</code> for a new password, which is asked for twice.</dd><dt><code>ask::permission(target)?</code></dt><dd>Asks if the user may test this target, and stops when the answer is no. Call it before you touch anything outside a private network.</dd></dl></section>
+<section id="systems"><h2>Work on every system</h2><p>Krampus runs on Windows, macOS and Linux. GitHub tests macOS and Linux for each change; test on Windows yourself if you can.</p><ul><li>Use Rust's standard library or a library that supports all three before you call a system command.</li><li>Build file paths with <code>Path</code> and <code>join</code>, not with slashes.</li><li>Text from a file or a server can hold control codes. Show it as plain characters.</li><li>Do not need root or an administrator. If there is no other way, say so in the error.</li></ul></section>
+<section id="tests"><h2>Test it</h2><p>Every plugin comes with tests. Keep the work in small functions that return a value, as <code>to_hex</code> does, and test those. To test the whole program, add <code>tests/module.rs</code> to its folder, as <code>modules/hash</code> does.</p><p>A test may only connect to this computer, at <code>127.0.0.1</code>. Before you send your plugin, run what GitHub runs:</p><pre tabindex="0"><code>cargo fmt --all
 cargo clippy --all-targets -- -D warnings
 cargo test</code></pre></section>
-<section id="send"><h2>Send your plugin</h2><p>Add it to the table in the README, then open a <a href="https://github.com/ReyPena/krampus-cli/pulls">pull request</a>. Each pull request gets a macOS and Linux program that you can download from its checks and try. The <a href="https://github.com/ReyPena/krampus-cli#plugins">plugin list</a> shows what is planned, if you want an idea to start with.</p><p>Krampus is for legal use. Plugins should help people test what they own or have permission to test.</p></section></main>
+<section id="send"><h2>Send your plugin</h2><p>For a change to a plugin that is already there, also raise the <code>version</code> in its <code>Cargo.toml</code>, or nobody gets the update.</p><p>Add it to the table in the README, then open a <a href="https://github.com/ReyPena/krampus-cli/pulls">pull request</a>. Each pull request gets a macOS and Linux program that you can download from its checks and try. The <a href="https://github.com/ReyPena/krampus-cli#plugins">plugin list</a> shows what is planned, if you want an idea to start with.</p><p>Krampus is for legal use. Plugins should help people test what they own or have permission to test.</p></section></main>
 </div>
 </body>
 </html>

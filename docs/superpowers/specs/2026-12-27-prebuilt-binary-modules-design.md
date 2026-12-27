@@ -1,6 +1,6 @@
 # Krampus modules: prebuilt-binary plugins from a git index
 
-Status: approved, phases 1 to 3 built
+Status: approved, all phases built, the official modules are not published yet
 Date: 2026-12-27
 
 ## Intent and why
@@ -43,8 +43,8 @@ binary — Rust has no stable way to do that safely, and no mainstream tool does
 
 ## Non-goals
 
-- Converting the four built-in tools (`ports`, `hosts`, `hash`, `lock`) into
-  modules. They stay compiled in: fast, offline, always present.
+- Taking the four built-in tools (`ports`, `hosts`, `hash`, `lock`) out of krampus.
+  They are modules too now, but stay compiled in: fast, offline, always present.
 - A central public registry or ratings. A source is just a URL the user adds.
 - Loading native plugin code into the krampus process (dynamic libraries).
 - Sandboxing module execution. Modules run with the user's own privileges, the
@@ -297,8 +297,18 @@ module is never auto-updated. The official source may default to a gentle
 
 ### How the four built-ins fit
 
-Unchanged and compiled in. The module system is additive. The official index may
-*also* offer new tools; the built-ins are not moved there.
+Decided by the user on 2026-12-27: they become modules too. Every tool is a crate in
+`modules/` and is written once. krampus has `ports`, `hosts`, `hash` and `lock` built
+in, so they are fast, offline and always there, and the same code is an official
+module. An official module that is newer takes the place of the built-in one; a
+module from anybody else never can, because it could collect the passwords typed
+into `lock`.
+
+### Publishing the official modules
+
+A tag such as `modules-1` builds every module for Linux and both kinds of Mac, puts
+them in a release without the "latest" mark, and then writes `krampus.json` on `main`.
+`.github/list.py` makes that list from what the programs say about themselves.
 
 ### New dependency
 
