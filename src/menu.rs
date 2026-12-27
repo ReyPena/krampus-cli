@@ -8,9 +8,9 @@ use semver::Version;
 
 use crate::entries::{self, Entry};
 use crate::modules::Question;
-use crate::tool::Answers;
 use crate::updates::{self, status};
 use crate::{goat, manage};
+use krampus_kit::tool::Answers;
 
 enum Row<'a> {
     Tool {
@@ -188,7 +188,7 @@ fn prompt(question: &Question) -> Result<Option<String>, InquireError> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::tool::{Question, Tool};
+    use krampus_kit::tool::{Question, Tool};
 
     #[test]
     fn filters_by_category_name_or_description() {

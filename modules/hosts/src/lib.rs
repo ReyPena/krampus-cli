@@ -9,7 +9,8 @@ use std::time::Duration;
 
 use if_addrs::{IfAddr, Ifv4Addr};
 
-use crate::tool::{Answers, Tool};
+use krampus_kit::net::BLOCKED_ON_MAC;
+use krampus_kit::tool::{Answers, Tool};
 
 pub const TOOL: Tool = Tool {
     category: "network",
@@ -38,7 +39,7 @@ fn run(_: &Answers) -> Result<(), String> {
     let table = table().map_err(|error| format!("Cannot read the address table: {error}"))?;
     // A Mac always lists a few addresses of its own, so nothing at all means it is hidden.
     if table.is_empty() && cfg!(target_os = "macos") {
-        return Err(super::BLOCKED_ON_MAC.into());
+        return Err(BLOCKED_ON_MAC.into());
     }
     let found = on_network(table, &addresses);
 

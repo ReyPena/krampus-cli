@@ -1,0 +1,10 @@
+[package]
+name = "krampus-ports"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+description = "Find open ports on a machine"
+
+[dependencies]
+krampus-kit = { path = "../../kit" }

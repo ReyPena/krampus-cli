@@ -1,8 +1,8 @@
 //! What the menu and the command line offer: the built-in tools and the installed modules.
 
 use crate::modules::{self, Installed, Question};
-use crate::tool::{Answers, Tool};
 use crate::tools;
+use krampus_kit::tool::{Answers, Tool};
 
 pub struct Entry {
     pub category: String,

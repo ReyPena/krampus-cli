@@ -1,0 +1,13 @@
+[package]
+name = "krampus-hash"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+description = "Identify a hash and test it against a word list"
+
+[dependencies]
+krampus-kit = { path = "../../kit" }
+md-5 = "0.11.0"
+sha1 = "0.11.0"
+sha2 = "0.11.3"

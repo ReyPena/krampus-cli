@@ -1,24 +1,35 @@
+[workspace]
+members = ["kit", "modules/*"]
+# Plain cargo commands do all of it, not only krampus itself.
+default-members = [".", "kit", "modules/*"]
+
+[workspace.package]
+edition = "2024"
+rust-version = "1.89"
+repository = "https://github.com/ReyPena/krampus-cli"
+
 [package]
 name = "krampus"
 version = "0.2.0"
-edition = "2024"
-rust-version = "1.89"
+edition.workspace = true
+rust-version.workspace = true
 description = "A small terminal toolbox for security testing"
-repository = "https://github.com/ReyPena/krampus-cli"
+repository.workspace = true
 
 [dependencies]
-age = { version = "0.13", default-features = false }
 anstream = "1"
 clap = { version = "4.6.10", features = ["string"] }
 dirs = "7"
 flate2 = "1"
-if-addrs = "0.16.0"
 inquire = { version = "0.9.5", default-features = false, features = ["crossterm", "macros"] }
-md-5 = "0.11.0"
+krampus-hash = { path = "modules/hash" }
+krampus-hosts = { path = "modules/hosts" }
+krampus-kit = { path = "kit" }
+krampus-lock = { path = "modules/lock" }
+krampus-ports = { path = "modules/ports" }
 semver = { version = "1", features = ["serde"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-sha1 = "0.11.0"
 sha2 = "0.11.3"
 tar = { version = "0.4", default-features = false }
 terminal_size = "0.4.4"

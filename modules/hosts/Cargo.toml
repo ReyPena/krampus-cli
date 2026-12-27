@@ -1,0 +1,11 @@
+[package]
+name = "krampus-hosts"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+description = "Find devices on your network"
+
+[dependencies]
+if-addrs = "0.16.0"
+krampus-kit = { path = "../../kit" }

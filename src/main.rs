@@ -1,4 +1,3 @@
-mod ask;
 mod entries;
 mod fetch;
 mod goat;
@@ -6,7 +5,6 @@ mod manage;
 mod menu;
 mod modules;
 mod store;
-mod tool;
 mod tools;
 mod updates;
 
@@ -15,7 +13,7 @@ use std::process::ExitCode;
 use clap::{Arg, Command};
 
 use entries::Entry;
-use tool::Answers;
+use krampus_kit::tool::Answers;
 
 fn main() -> ExitCode {
     let (entries, problem) = entries::all();

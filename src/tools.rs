@@ -1,15 +1,14 @@
-//! Every tool krampus has. To add one, write its file and add a line here.
+//! The tools that are built in, so they are there from the first start and without internet.
+//!
+//! Each one lives in `modules`, and is also an official module.
 
-mod encryption;
-mod network;
-
-use crate::tool::Tool;
+use krampus_kit::tool::Tool;
 
 pub const ALL: &[Tool] = &[
-    network::ports::TOOL,
-    network::hosts::TOOL,
-    encryption::hash::TOOL,
-    encryption::lock::TOOL,
+    krampus_ports::TOOL,
+    krampus_hosts::TOOL,
+    krampus_hash::TOOL,
+    krampus_lock::TOOL,
 ];
 
 #[cfg(test)]

@@ -1,0 +1,10 @@
+[package]
+name = "krampus-headers"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+description = "Check a site's security headers"
+
+[dependencies]
+krampus-kit = { path = "../../kit" }

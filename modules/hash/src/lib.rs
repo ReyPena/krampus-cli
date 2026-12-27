@@ -7,7 +7,7 @@ use md5::Md5;
 use sha1::Sha1;
 use sha2::{Digest, Sha224, Sha256, Sha384, Sha512};
 
-use crate::tool::{Answers, Question, Tool};
+use krampus_kit::tool::{Answers, Question, Tool};
 
 pub const TOOL: Tool = Tool {
     category: "encryption",

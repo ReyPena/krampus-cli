@@ -17,7 +17,8 @@ use semver::Version;
 use serde::{Deserialize, Serialize};
 
 use crate::store::Store;
-use crate::{ask, fetch, goat, tools, updates};
+use crate::{fetch, goat, tools, updates};
+use krampus_kit::ask;
 pub use manifest::Question;
 pub use manifest::Source;
 use manifest::{Module, this_system};

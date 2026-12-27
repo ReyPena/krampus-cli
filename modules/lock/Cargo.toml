@@ -1,0 +1,11 @@
+[package]
+name = "krampus-lock"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+description = "Encrypt or decrypt a file with a password"
+
+[dependencies]
+age = { version = "0.13", default-features = false }
+krampus-kit = { path = "../../kit" }

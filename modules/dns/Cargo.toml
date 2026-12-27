@@ -1,0 +1,10 @@
+[package]
+name = "krampus-dns"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+description = "Look up the DNS records of a domain"
+
+[dependencies]
+krampus-kit = { path = "../../kit" }

@@ -7,8 +7,8 @@ use std::path::{Path, PathBuf};
 use age::secrecy::SecretString;
 use age::{DecryptError, Decryptor, Encryptor, scrypt};
 
-use crate::ask;
-use crate::tool::{Answers, Question, Tool};
+use krampus_kit::ask;
+use krampus_kit::tool::{Answers, Question, Tool};
 
 pub const TOOL: Tool = Tool {
     category: "encryption",

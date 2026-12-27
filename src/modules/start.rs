@@ -10,9 +10,9 @@ use std::process::{Command, ExitStatus, Stdio};
 use serde_json::json;
 
 use super::Installed;
-use crate::ask;
 use crate::store::Store;
-use crate::tool::Answers;
+use krampus_kit::ask;
+use krampus_kit::tool::Answers;
 
 pub fn start(installed: &Installed, answers: &Answers) -> Result<(), String> {
     let store = Store::open()?;
