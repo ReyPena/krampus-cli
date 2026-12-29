@@ -101,6 +101,7 @@ mkdir -p ~/.agents/skills/krampus
 cd ~/.agents/skills/krampus
 curl -LO https://raw.githubusercontent.com/ReyPena/krampus-cli/main/skills/krampus/SKILL.md
 curl -LO https://raw.githubusercontent.com/ReyPena/krampus-cli/main/skills/krampus/creating-plugins.md
+curl -LO https://raw.githubusercontent.com/ReyPena/krampus-cli/main/skills/krampus/official-plugins.md
 ```
 
 For Claude Code, use `~/.claude/skills` instead. With any other AI, give it the text of those files.

@@ -1,6 +1,6 @@
 ---
 name: krampus
-description: Use when the user mentions krampus, or wants to find open ports on a machine, find devices on their network, identify a hash or test it against a word list, encrypt or decrypt a file with a password (.age files), look up DNS records, SPF or DMARC, check a site's security headers, or create a plugin or module for krampus.
+description: Use when the user mentions krampus, or wants to find open ports on a machine, find devices on their network, identify a hash or test it against a word list, encrypt or decrypt a file with a password (.age files), look up DNS records, SPF or DMARC, check a site's security headers, or create, test or share a plugin or module for krampus, from a GitHub, GitLab, Codeberg, Bitbucket or other git repo.
 ---
 
 # Krampus
@@ -42,7 +42,7 @@ krampus modules install headers
 
 ## Modules from others
 
-A module from somebody else's repo is a program that can do anything the user can. Adding the repo asks if the user trusts it, so the user runs that command. `--yes` skips the question. Use it only when the user told you that they trust this very repo. After that you can install from it:
+A module from somebody else's repo is a program that can do anything the user can. Adding the repo asks if the user trusts it, so the user runs that command. `--yes` skips the question. Use it only when the user told you that they trust this very repo. A GitHub or GitLab repo has a short address. For any other place, it is the `https` address of its `krampus.json` file. After that you can install from it:
 
 ```sh
 krampus modules add github.com/someone/their-tools
@@ -51,7 +51,7 @@ krampus modules install <name>
 
 ## Creating a plugin
 
-Read [creating-plugins.md](creating-plugins.md) first. It is next to this file, or at https://raw.githubusercontent.com/ReyPena/krampus-cli/main/skills/krampus/creating-plugins.md
+People make plugins in their own repo, in any language, and share its address. Read [creating-plugins.md](creating-plugins.md) before you make or share one. It is next to this file, or at https://raw.githubusercontent.com/ReyPena/krampus-cli/main/skills/krampus/creating-plugins.md
 
 ## Reading the result
 
