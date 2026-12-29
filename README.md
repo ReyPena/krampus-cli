@@ -1,7 +1,10 @@
 # Krampus
 
-A small terminal toolbox for security testing, written in Rust. One list: pick a tool, answer its
-questions, read the result.
+Krampus puts everyday security checks in one terminal menu. Find open ports, see the devices on your
+network, identify a hash, or lock a file with a password. Pick a tool, answer its questions, and read the
+result. Written in Rust.
+
+**Website: [reypena.github.io/krampus-cli](https://reypena.github.io/krampus-cli/)**
 
 ![The krampus menu: a horned goat skull in red, the legal warning, and the list of tools](docs/screenshot.png)
 
@@ -10,9 +13,8 @@ questions, read the result.
 > have clear permission to test. The author is not responsible for misuse or damage caused by this tool,
 > or for what bad actors do with it.
 
-Krampus is at an early stage. Four tools work today, and the rest are listed under [Plugins](#plugins).
-
-**[Quick start with screenshots](https://reypena.github.io/krampus-cli/)**
+Krampus is at an early stage. Six tools work today: four are built in, and two are modules you can add.
+The full list is under [Plugins](#plugins).
 
 ## Install
 
